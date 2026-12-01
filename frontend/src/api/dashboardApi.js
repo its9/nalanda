@@ -31,6 +31,10 @@ export function getDashboardData() {
   }))
 }
 
+export function getServerTime() {
+  return request('/system/time')
+}
+
 export async function getEmployees(filters = {}) {
   const query = new URLSearchParams()
   if (filters.department) query.set('department', filters.department)
@@ -118,6 +122,31 @@ export async function updateSettings(scope, values) {
 
 export function getPrograms() {
   return request('/programs')
+}
+
+export async function importPrograms(file) {
+  const body = new FormData()
+  body.append('file', file)
+  const response = await fetch(`${API_BASE_URL}/import/programs`, { method: 'POST', body })
+  const result = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    throw new Error(result.message || `Program import failed: ${response.status}`)
+  }
+  return result
+}
+
+export async function exportPrograms() {
+  const response = await fetch(`${API_BASE_URL}/export/programs`)
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}))
+    throw new Error(error.message || `Program export failed: ${response.status}`)
+  }
+  const url = URL.createObjectURL(await response.blob())
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'programs.csv'
+  link.click()
+  URL.revokeObjectURL(url)
 }
 
 export function getAttendance(filters = {}) {

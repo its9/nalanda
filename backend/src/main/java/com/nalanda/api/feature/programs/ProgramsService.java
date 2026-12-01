@@ -46,6 +46,19 @@ public class ProgramsService {
         return new ProgramListResponse(items, items.size());
     }
 
+    public List<ProgramImportRow> exportRows() {
+        return repository.list(null, null, null, null, null).stream()
+                .map(program -> new ProgramImportRow(program.batchNumber(), program.code(), program.name(),
+                        program.coordinator(), program.unit(), program.hall(), program.type(), program.status(),
+                        program.startDate(), program.endDate(), program.hoursPerDay()))
+                .toList();
+    }
+
+    public void importProgram(ProgramImportRow row) {
+        create(new ProgramRequest(row.batchNumber(), row.code(), row.name(), row.coordinator(), row.unit(),
+                row.hall(), row.type(), row.status(), row.startDate(), row.endDate(), null, row.hoursPerDay()));
+    }
+
     public ProgramResponse get(Long id) {
         return repository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Program not found: " + id));
     }

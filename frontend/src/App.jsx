@@ -1,7 +1,7 @@
 // Application shell: coordinates shared data, page navigation, and feature views.
 import { useEffect, useState } from 'react'
 import './App.css'
-import { getDashboardData, getSettings } from './api/dashboardApi'
+import { getDashboardData, getServerTime, getSettings } from './api/dashboardApi'
 import EmployeeManagement from './components/EmployeeManagement'
 import AttendanceManagement from './components/AttendanceManagement'
 import DocumentManagement from './components/DocumentManagement'
@@ -14,6 +14,8 @@ import Sidebar from './components/Sidebar'
 import StatCard from './components/StatCard'
 import UsersRolesManagement from './components/UsersRolesManagement'
 function App() {
+  const [serverTime, setServerTime] = useState(null)
+  const [localDate, setLocalDate] = useState(() => new Date())
   const [activeView, setActiveView] = useState(() => {
     try {
       return window.localStorage.getItem('nalanda.activeView') || 'Dashboard'
@@ -51,6 +53,18 @@ function App() {
     const updateScreenSize = () => setIsMobile(mediaQuery.matches)
     mediaQuery.addEventListener('change', updateScreenSize)
     return () => mediaQuery.removeEventListener('change', updateScreenSize)
+  }, [])
+
+  useEffect(() => {
+    const updateServerTime = () => {
+      setLocalDate(new Date())
+      getServerTime()
+        .then(setServerTime)
+        .catch(() => setServerTime(null))
+    }
+    updateServerTime()
+    const intervalId = window.setInterval(updateServerTime, 60 * 1000)
+    return () => window.clearInterval(intervalId)
   }, [])
 
   function handleSearch(query) {
@@ -145,8 +159,8 @@ function App() {
             <p>Here&apos;s an overview of training and program activities in the {branding.wing}.</p>
           </div>
           <div className="date-box">
-            <span>15 September 2026</span>
-            <small>Tuesday</small>
+            <span>{serverTime?.date || localDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}</span>
+            <small>{serverTime?.weekday || localDate.toLocaleDateString('en-IN', { weekday: 'long' })}</small>
           </div>
         </div>
 

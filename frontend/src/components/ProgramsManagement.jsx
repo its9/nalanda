@@ -1,6 +1,6 @@
 // React UI for programs management; owns the view interactions and calls shared API helpers as needed.
-import { useEffect, useMemo, useState } from 'react'
-import { getResource } from '../api/dashboardApi'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { exportPrograms, getResource, importPrograms } from '../api/dashboardApi'
 import ConfirmDialog from './ConfirmDialog'
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080/api'
@@ -24,6 +24,8 @@ function ProgramsManagement({ onApiState }) {
   const [editing, setEditing] = useState(null)
   const [form, setForm] = useState(emptyForm)
   const [error, setError] = useState('')
+  const [importMessage, setImportMessage] = useState('')
+  const importInput = useRef(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   function loadPrograms() {
@@ -44,13 +46,38 @@ function ProgramsManagement({ onApiState }) {
   async function submit(event) { event.preventDefault(); setError(''); try { const saved = await saveProgram(editing ? 'PUT' : 'POST', editing?.id, form); setPrograms((current) => editing ? current.map((item) => item.id === saved.id ? saved : item) : [...current, saved]); setSelected(saved); setShowForm(false) } catch (requestError) { setError(requestError.message) } }
   async function deleteProgram() { if (selected) setConfirmDelete(true) }
   async function confirmProgramDelete() { const response = await fetch(`${API_BASE_URL}/programs/${selected.id}`, { method: 'DELETE' }); if (!response.ok) { setError('Unable to delete this program.'); return } setPrograms((current) => current.filter((item) => item.id !== selected.id)); setSelected(null); setConfirmDelete(false) }
-  async function changeStatus(action) { if (!selected) return; const response = await fetch(`${API_BASE_URL}/programs/${selected.id}/${action}`, { method: 'PUT' }); if (!response.ok) return; const updated = await response.json(); setPrograms((current) => current.map((item) => item.id === updated.id ? updated : item)); setSelected(updated) }
+  async function handleImport(event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    setImportMessage('Importing programs...')
+    try {
+      const result = await importPrograms(file)
+      const response = await getResource('/programs')
+      setPrograms(response.items || [])
+      setImportMessage(result.message)
+      onApiState('connected')
+    } catch (requestError) {
+      setImportMessage(requestError.message)
+    }
+  }
+
+  async function handleExport() {
+    setImportMessage('')
+    try {
+      await exportPrograms()
+      setImportMessage('Programs exported successfully.')
+    } catch (requestError) {
+      setImportMessage(requestError.message)
+    }
+  }
 
   return <section className="programs-page">
-    <div className="page-heading"><div><div className="section-kicker">▣</div><h2>Programs Management</h2><p>Create, manage and track training programs</p></div><div className="page-actions"><button type="button" className="action-primary" onClick={openCreate}>＋ Add Program</button><button type="button" className="action-secondary" onClick={deleteProgram} disabled={!selected}>Delete Program</button><button type="button" className="action-secondary">↥ Import (Excel)</button><button type="button" className="action-secondary">▣ Export</button></div></div>
+    <div className="page-heading"><div><div className="section-kicker">▣</div><h2>Programs Management</h2><p>Create, manage and track training programs</p></div><div className="page-actions"><button type="button" className="action-primary" onClick={openCreate}>＋ Add Program</button><button type="button" className="action-secondary" onClick={() => importInput.current?.click()}>↥ Import (Excel)</button><input ref={importInput} type="file" accept=".csv,.xlsx,.xls" hidden onChange={handleImport} /><button type="button" className="action-secondary" onClick={handleExport}>▣ Export</button></div></div>
+    {importMessage && <p className="import-feedback" role="status">{importMessage}</p>}
     <div className="program-stat-grid"><ProgramStat label="Total Programs" value={counts.total} tone="blue" /><ProgramStat label="Ongoing Programs" value={counts.ongoing} tone="green" /><ProgramStat label="Upcoming Programs" value={counts.upcoming} tone="orange" /><ProgramStat label="Completed Programs" value={counts.completed} tone="teal" /><ProgramStat label="Cancelled Programs" value={counts.cancelled} tone="red" /></div>
     <div className="program-filters panel"><label>Hall<select value={filters.hall} onChange={(event) => setFilters({ ...filters, hall: event.target.value })}><option value="">All Halls</option>{[...new Set(programs.map((item) => item.hall).filter(Boolean))].map((item) => <option key={item}>{item}</option>)}</select></label><label>Program Type<select value={filters.type} onChange={(event) => setFilters({ ...filters, type: event.target.value })}><option value="">All Types</option><option>INTERNAL</option><option>EXTERNAL</option></select></label><label>Status<select value={filters.status} onChange={(event) => setFilters({ ...filters, status: event.target.value })}><option value="">All Status</option>{['PLANNED', 'SCHEDULED', 'ONGOING', 'COMPLETED', 'CANCELLED'].map((item) => <option key={item}>{item}</option>)}</select></label><button type="button" className="filter-apply" onClick={loadPrograms}>Apply</button><button type="button" className="filter-reset" onClick={() => setFilters({ hall: '', type: '', status: '' })}>Reset</button></div>
-    <div className="program-content-grid"><div className="panel program-list-panel"><div className="panel-title"><span className="panel-label">▣ &nbsp; Program List</span><span className="result-count">Showing {visiblePrograms.length} of {programs.length} programs</span></div><div className="employee-table-wrap"><table className="employee-table program-table"><thead><tr><th>#</th><th>Program ID</th><th>Program Name</th><th>Type</th><th>Hall</th><th>Status</th><th>Days</th></tr></thead><tbody>{visiblePrograms.length ? visiblePrograms.map((program, index) => <tr key={program.id} onClick={() => setSelected(program)}><td>{index + 1}</td><td>{program.code}</td><td>{program.name}</td><td>{program.type}</td><td>{program.hall || '-'}</td><td><span className={statusClass(program.status)}>{program.status}</span></td><td>{program.programDays || '-'}</td></tr>) : <tr><td colSpan="7" className="empty-table">No programs found in the database.</td></tr>}</tbody></table></div></div><aside className="panel program-detail-panel"><div className="panel-title"><span className="panel-label">▣ &nbsp; Program Details</span><button type="button" className="close-detail" onClick={() => setSelected(null)}>×</button></div>{selected ? <><div className="program-detail-hero">{selected.name}</div><dl className="detail-fields"><dt>Program ID</dt><dd>{selected.code}</dd><dt>Program Name</dt><dd>{selected.name}</dd><dt>Program Type</dt><dd>{selected.type}</dd><dt>Hall</dt><dd>{selected.hall || '-'}</dd><dt>Status</dt><dd><span className={statusClass(selected.status)}>{selected.status}</span></dd><dt>Start Date</dt><dd>{selected.startDate || '-'}</dd><dt>End Date</dt><dd>{selected.endDate || '-'}</dd><dt>Duration</dt><dd>{selected.programDays || '-'} Days</dd><dt>Hours / Day</dt><dd>{selected.hoursPerDay || '-'}</dd></dl><div className="program-detail-actions"><button type="button" onClick={openEdit}>✎ Edit</button><button type="button" onClick={() => changeStatus('start')}>Start</button><button type="button" onClick={() => changeStatus('complete')}>Complete</button><button type="button" className="delete-action" onClick={deleteProgram}>Delete</button></div></> : <p className="empty-table">Select a program to view details.</p>}</aside></div>
+    <div className="program-content-grid"><div className="panel program-list-panel"><div className="panel-title"><span className="panel-label">▣ &nbsp; Program List</span><span className="result-count">Showing {visiblePrograms.length} of {programs.length} programs</span></div><div className="employee-table-wrap"><table className="employee-table program-table"><thead><tr><th>#</th><th>Program ID</th><th>Program Name</th><th>Type</th><th>Hall</th><th>Status</th><th>Days</th></tr></thead><tbody>{visiblePrograms.length ? visiblePrograms.map((program, index) => <tr key={program.id} onClick={() => setSelected(program)}><td>{index + 1}</td><td>{program.code}</td><td>{program.name}</td><td>{program.type}</td><td>{program.hall || '-'}</td><td><span className={statusClass(program.status)}>{program.status}</span></td><td>{program.programDays || '-'}</td></tr>) : <tr><td colSpan="7" className="empty-table">No programs found in the database.</td></tr>}</tbody></table></div></div><aside className="panel program-detail-panel"><div className="panel-title"><span className="panel-label">▣ &nbsp; Program Details</span><button type="button" className="close-detail" onClick={() => setSelected(null)}>×</button></div>{selected ? <><div className="program-detail-hero">{selected.name}</div><dl className="detail-fields"><dt>Program ID</dt><dd>{selected.code}</dd><dt>Program Name</dt><dd>{selected.name}</dd><dt>Program Type</dt><dd>{selected.type}</dd><dt>Hall</dt><dd>{selected.hall || '-'}</dd><dt>Status</dt><dd><span className={statusClass(selected.status)}>{selected.status}</span></dd><dt>Start Date</dt><dd>{selected.startDate || '-'}</dd><dt>End Date</dt><dd>{selected.endDate || '-'}</dd><dt>Duration</dt><dd>{selected.programDays || '-'} Days</dd><dt>Hours / Day</dt><dd>{selected.hoursPerDay || '-'}</dd></dl><div className="program-detail-actions"><button type="button" onClick={openEdit}>✎ Edit</button><button type="button" className="delete-action" onClick={deleteProgram}>Delete</button></div></> : <p className="empty-table">Select a program to view details.</p>}</aside></div>
     {showForm && <ProgramForm form={form} setForm={setForm} halls={halls} programs={programs} editing={editing} error={error} onClose={() => setShowForm(false)} onSubmit={submit} />}
     {confirmDelete && <ConfirmDialog message={`Delete program "${selected.name}"?`} onCancel={() => setConfirmDelete(false)} onConfirm={confirmProgramDelete} />}
   </section>

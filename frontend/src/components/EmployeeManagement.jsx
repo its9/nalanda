@@ -166,7 +166,7 @@ function EmployeeManagement({ onApiState, searchQuery = '' }) {
               <input
                 required
                 type="email"
-                pattern="[^@\\s]+@bel\\.co\\.in"
+                pattern="[^@]+@[bB][eE][lL][.][cC][oO][.][iI][nN]"
                 title="Enter a BEL email ending with @bel.co.in"
                 aria-invalid={belEmailInvalid}
                 aria-describedby={belEmailInvalid ? 'bel-email-warning' : undefined}
@@ -231,8 +231,8 @@ function EmployeeManagement({ onApiState, searchQuery = '' }) {
           <div className="panel-title"><span className="panel-label">▣ &nbsp; Employee List</span><span className="result-count">Showing {visibleEmployees.length} of {employees.length} employees</span></div>
           <div className="employee-table-wrap">
             <table className="employee-table">
-              <thead><tr><th>□</th><th>#</th><th>Employee ID</th><th>Name</th><th>SBU</th><th>Department</th><th>Unit</th><th>Designation</th><th>BEL Email</th><th>Personal Email</th><th>Phone</th><th>Internal Phone</th><th>Status</th><th>Actions</th></tr></thead>
-              <tbody>{visibleEmployees.length ? visibleEmployees.map((employee, index) => <tr key={employee.id} onClick={() => setSelected(employee)}><td>□</td><td>{index + 1}</td><td>{employee.employeeId}</td><td><span className="employee-avatar">{employee.name.charAt(0)}</span>{employee.name}</td><td>{employee.sbu || '-'}</td><td>{employee.department}</td><td>{employee.unit}</td><td>{employee.designation || '-'}</td><td>{employee.belEmail || employee.email || '-'}</td><td>{employee.personalEmail || '-'}</td><td>{employee.phone || '-'}</td><td>{employee.internalPhone || '-'}</td><td><span className={`employee-status ${employee.status === 'On Leave' ? 'leave' : ''}`}>{employee.status || '-'}</span></td><td><span className="row-actions">◉　⌕　▣</span></td></tr>) : <tr><td colSpan="14" className="empty-table">No employees found in the database.</td></tr>}</tbody>
+              <thead><tr><th>Sl.No</th><th>Employee ID</th><th>Name</th><th>SBU</th><th>Department</th><th>Unit</th><th>Designation</th><th>BEL Email</th><th>Personal Email</th><th>Phone</th><th>Internal Phone</th><th>Status</th></tr></thead>
+              <tbody>{visibleEmployees.length ? visibleEmployees.map((employee, index) => <tr key={employee.id} onClick={() => setSelected(employee)}><td>{index + 1}</td><td>{employee.employeeId}</td><td><span className="employee-avatar">{employee.name.charAt(0)}</span>{employee.name}</td><td>{employee.sbu || '-'}</td><td>{employee.department}</td><td>{employee.unit}</td><td>{employee.designation || '-'}</td><td>{employee.belEmail || employee.email || '-'}</td><td>{employee.personalEmail || '-'}</td><td>{employee.phone || '-'}</td><td>{employee.internalPhone || '-'}</td><td><span className={`employee-status ${employee.status === 'On Leave' ? 'leave' : ''}`}>{employee.status || '-'}</span></td></tr>) : <tr><td colSpan="12" className="empty-table">No employees found in the database.</td></tr>}</tbody>
             </table>
           </div>
         </div>
