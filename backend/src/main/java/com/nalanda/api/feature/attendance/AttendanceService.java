@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.attendance;
 
+
+/* Business workflows for the attendance feature; coordinates persistence and related services. */
 import java.sql.Date;
 import java.time.LocalDate;
 import java.util.List;

@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.wings;
 
+
+/* Request, response, or domain data types used by the wings feature. */
 import jakarta.validation.constraints.NotBlank;
 
 import java.util.List;

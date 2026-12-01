@@ -1,3 +1,4 @@
+// React UI for employee management; owns the view interactions and calls shared API helpers as needed.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createEmployee, deleteEmployee, exportEmployees, getEmployeeOptions, getEmployees, searchEmployees, updateEmployee, uploadEmployees } from '../api/dashboardApi'
 import ConfirmDialog from './ConfirmDialog'
@@ -13,7 +14,7 @@ function EmployeeManagement({ onApiState, searchQuery = '' }) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [importMessage, setImportMessage] = useState('')
   const importInput = useRef(null)
-  const [form, setForm] = useState({ employeeId: '', name: '', department: '', unit: '', email: '', phone: '', internalPhone: '', designation: '', joiningDate: '', status: 'ACTIVE' })
+  const [form, setForm] = useState({ employeeId: '', name: '', sbu: '', department: '', unit: '', belEmail: '', personalEmail: '', phone: '', internalPhone: '', designation: '', joiningDate: '', status: 'ACTIVE' })
 
   useEffect(() => {
     const loadEmployees = searchQuery ? searchEmployees(searchQuery) : getEmployees()
@@ -39,8 +40,10 @@ function EmployeeManagement({ onApiState, searchQuery = '' }) {
 
   const departments = [...new Set(employees.map((employee) => employee.department))]
   const units = [...new Set(employees.map((employee) => employee.unit))]
+  const designations = [...new Set(employees.map((employee) => employee.designation).filter(Boolean))].sort()
   const activeCount = employees.filter((employee) => employee.status !== 'On Leave').length
   const leaveCount = employees.filter((employee) => employee.status === 'On Leave').length
+  const belEmailInvalid = form.belEmail.length > 0 && !/^[^@\s]+@bel\.co\.in$/i.test(form.belEmail.trim())
 
   async function submitEmployee(event) {
     event.preventDefault()
@@ -53,7 +56,7 @@ function EmployeeManagement({ onApiState, searchQuery = '' }) {
         ? current.map((item) => item.id === employee.id ? employee : item)
         : [...current, employee])
       setSelected(employee)
-      setForm({ employeeId: '', name: '', department: '', unit: '', email: '', phone: '', internalPhone: '', designation: '', joiningDate: '', status: 'ACTIVE' })
+      setForm({ employeeId: '', name: '', sbu: '', department: '', unit: '', belEmail: '', personalEmail: '', phone: '', internalPhone: '', designation: '', joiningDate: '', status: 'ACTIVE' })
       setEditingEmployee(null)
       setShowForm(false)
     } catch (error) {
@@ -107,9 +110,11 @@ function EmployeeManagement({ onApiState, searchQuery = '' }) {
     setForm({
       employeeId: selected.employeeId || '',
       name: selected.name || '',
+      sbu: selected.sbu || '',
       department: selected.department || '',
       unit: selected.unit || '',
-      email: selected.email || '',
+      belEmail: selected.belEmail || selected.email || '',
+      personalEmail: selected.personalEmail || '',
       phone: selected.phone || '',
       internalPhone: selected.internalPhone || '',
       designation: selected.designation || '',
@@ -143,7 +148,65 @@ function EmployeeManagement({ onApiState, searchQuery = '' }) {
 
       {importMessage && <p className="form-error">{importMessage}</p>}
 
-      {showForm && <div className="employee-modal-backdrop" role="presentation"><form className="employee-modal" onSubmit={submitEmployee}><div className="panel-title"><span className="panel-label">{editingEmployee ? 'Edit Employee' : 'Add Employee'}</span><button type="button" className="close-detail" onClick={() => { setShowForm(false); setEditingEmployee(null) }}>×</button></div><label>Employee ID<input required value={form.employeeId} onChange={(event) => setForm({ ...form, employeeId: event.target.value })} /></label><label>Name<input required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label><div className="employee-modal-row"><label>Unit<select required value={form.unit} onChange={(event) => setForm({ ...form, unit: event.target.value, department: '' })}><option value="">Select unit</option>{employeeOptions.units.map((unit) => <option key={unit.code} value={unit.name}>{unit.name}</option>)}</select></label><label>Department<select required disabled={!form.unit} value={form.department} onChange={(event) => setForm({ ...form, department: event.target.value })}><option value="">Select department</option>{departmentOptionsForUnit(form.unit).map((department) => <option key={department.code} value={department.name}>{department.name}</option>)}</select></label></div><label>Email<input type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></label><div className="employee-modal-row"><label>Phone<input value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} /></label><label>Internal Phone Number<input value={form.internalPhone} onChange={(event) => setForm({ ...form, internalPhone: event.target.value })} /></label></div><label>Designation<input value={form.designation} onChange={(event) => setForm({ ...form, designation: event.target.value })} /></label><div className="employee-modal-row"><label>Joining Date<input type="date" value={form.joiningDate} onChange={(event) => setForm({ ...form, joiningDate: event.target.value })} /></label><label>Status<select value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value })}><option value="ACTIVE">Active</option><option value="ON_LEAVE">On Leave</option><option value="INACTIVE">Inactive</option></select></label></div>{formError && <p className="form-error">{formError}</p>}<button type="submit" className="action-primary">{editingEmployee ? 'Update Employee' : 'Save Employee'}</button></form></div>}
+      {showForm && (
+        <div className="employee-modal-backdrop" role="presentation">
+          <form className="employee-modal" onSubmit={submitEmployee}>
+            <div className="panel-title">
+              <span className="panel-label">{editingEmployee ? 'Edit Employee' : 'Add Employee'}</span>
+              <button type="button" className="close-detail" onClick={() => { setShowForm(false); setEditingEmployee(null) }}>×</button>
+            </div>
+            <label>Employee ID<input required inputMode="numeric" pattern="[0-9]+" title="Use digits only" maxLength="20" value={form.employeeId} onChange={(event) => setForm({ ...form, employeeId: event.target.value })} /></label>
+            <label>Name<input required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
+            <div className="employee-modal-row">
+              <label>Unit<select required value={form.unit} onChange={(event) => setForm({ ...form, unit: event.target.value, department: '' })}><option value="">Select unit</option>{employeeOptions.units.map((unit) => <option key={unit.code} value={unit.name}>{unit.name}</option>)}</select></label>
+              <label>Department<select required disabled={!form.unit} value={form.department} onChange={(event) => setForm({ ...form, department: event.target.value })}><option value="">Select department</option>{departmentOptionsForUnit(form.unit).map((department) => <option key={department.code} value={department.name}>{department.name}</option>)}</select></label>
+            </div>
+            <label>SBU<input value={form.sbu} onChange={(event) => setForm({ ...form, sbu: event.target.value })} /></label>
+            <label>BEL Email
+              <input
+                required
+                type="email"
+                pattern="[^@\\s]+@bel\\.co\\.in"
+                title="Enter a BEL email ending with @bel.co.in"
+                aria-invalid={belEmailInvalid}
+                aria-describedby={belEmailInvalid ? 'bel-email-warning' : undefined}
+                value={form.belEmail}
+                onChange={(event) => setForm({ ...form, belEmail: event.target.value })}
+              />
+              {belEmailInvalid && <span id="bel-email-warning" className="field-warning" role="alert">BEL email must end with @bel.co.in.</span>}
+            </label>
+            <label>Personal Email (optional)<input type="email" value={form.personalEmail} onChange={(event) => setForm({ ...form, personalEmail: event.target.value })} /></label>
+            <div className="employee-modal-row">
+              <label>Phone<input inputMode="numeric" pattern="[0-9]*" title="Use digits only" maxLength="20" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} /></label>
+              <label>Internal Phone Number<input inputMode="numeric" pattern="[0-9]*" title="Use digits only" maxLength="20" value={form.internalPhone} onChange={(event) => setForm({ ...form, internalPhone: event.target.value })} /></label>
+            </div>
+            <label>Designation
+              <div className="employee-modal-row">
+                <select
+                  aria-label="Choose an existing designation"
+                  value={designations.includes(form.designation) ? form.designation : ''}
+                  onChange={(event) => setForm({ ...form, designation: event.target.value })}
+                >
+                  <option value="">Choose existing</option>
+                  {designations.map((designation) => <option key={designation} value={designation}>{designation}</option>)}
+                </select>
+                <input
+                  aria-label="Type a designation"
+                  placeholder="Or type a designation"
+                  value={form.designation}
+                  onChange={(event) => setForm({ ...form, designation: event.target.value })}
+                />
+              </div>
+            </label>
+            <div className="employee-modal-row">
+              <label>Joining Date<input type="date" value={form.joiningDate} onChange={(event) => setForm({ ...form, joiningDate: event.target.value })} /></label>
+              <label>Status<select value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value })}><option value="ACTIVE">Active</option><option value="ON_LEAVE">On Leave</option><option value="INACTIVE">Inactive</option></select></label>
+            </div>
+            {formError && <p className="form-error">{formError}</p>}
+            <button type="submit" className="action-primary">{editingEmployee ? 'Update Employee' : 'Save Employee'}</button>
+          </form>
+        </div>
+      )}
 
       <div className="employee-stat-grid">
         <EmployeeStat label="Total Employees" value={employees.length} note="From database" tone="blue" />
@@ -168,8 +231,8 @@ function EmployeeManagement({ onApiState, searchQuery = '' }) {
           <div className="panel-title"><span className="panel-label">▣ &nbsp; Employee List</span><span className="result-count">Showing {visibleEmployees.length} of {employees.length} employees</span></div>
           <div className="employee-table-wrap">
             <table className="employee-table">
-              <thead><tr><th>□</th><th>#</th><th>Employee ID</th><th>Name</th><th>Department</th><th>Unit</th><th>Designation</th><th>Email</th><th>Phone</th><th>Internal Phone</th><th>Status</th><th>Actions</th></tr></thead>
-              <tbody>{visibleEmployees.length ? visibleEmployees.map((employee, index) => <tr key={employee.id} onClick={() => setSelected(employee)}><td>□</td><td>{index + 1}</td><td>{employee.employeeId}</td><td><span className="employee-avatar">{employee.name.charAt(0)}</span>{employee.name}</td><td>{employee.department}</td><td>{employee.unit}</td><td>{employee.designation || '-'}</td><td>{employee.email || '-'}</td><td>{employee.phone || '-'}</td><td>{employee.internalPhone || '-'}</td><td><span className={`employee-status ${employee.status === 'On Leave' ? 'leave' : ''}`}>{employee.status || '-'}</span></td><td><span className="row-actions">◉　⌕　▣</span></td></tr>) : <tr><td colSpan="12" className="empty-table">No employees found in the database.</td></tr>}</tbody>
+              <thead><tr><th>□</th><th>#</th><th>Employee ID</th><th>Name</th><th>SBU</th><th>Department</th><th>Unit</th><th>Designation</th><th>BEL Email</th><th>Personal Email</th><th>Phone</th><th>Internal Phone</th><th>Status</th><th>Actions</th></tr></thead>
+              <tbody>{visibleEmployees.length ? visibleEmployees.map((employee, index) => <tr key={employee.id} onClick={() => setSelected(employee)}><td>□</td><td>{index + 1}</td><td>{employee.employeeId}</td><td><span className="employee-avatar">{employee.name.charAt(0)}</span>{employee.name}</td><td>{employee.sbu || '-'}</td><td>{employee.department}</td><td>{employee.unit}</td><td>{employee.designation || '-'}</td><td>{employee.belEmail || employee.email || '-'}</td><td>{employee.personalEmail || '-'}</td><td>{employee.phone || '-'}</td><td>{employee.internalPhone || '-'}</td><td><span className={`employee-status ${employee.status === 'On Leave' ? 'leave' : ''}`}>{employee.status || '-'}</span></td><td><span className="row-actions">◉　⌕　▣</span></td></tr>) : <tr><td colSpan="14" className="empty-table">No employees found in the database.</td></tr>}</tbody>
             </table>
           </div>
         </div>
@@ -181,10 +244,12 @@ function EmployeeManagement({ onApiState, searchQuery = '' }) {
           <dl className="detail-fields">
             <DetailField label="Employee ID" value={selected?.employeeId || '-'} />
             <DetailField label="Name" value={selected?.name || '-'} />
+            <DetailField label="SBU" value={selected?.sbu || '-'} />
             <DetailField label="Department" value={selected?.department || '-'} />
             <DetailField label="Unit" value={selected?.unit || '-'} />
             <DetailField label="Designation" value={selected?.designation || '-'} />
-            <DetailField label="Email" value={selected?.email || '-'} />
+            <DetailField label="BEL Email" value={selected?.belEmail || selected?.email || '-'} />
+            <DetailField label="Personal Email" value={selected?.personalEmail || '-'} />
             <DetailField label="Internal Phone" value={selected?.internalPhone || '-'} />
           </dl>
           <div className="employee-detail-actions"><button type="button" className="full-profile" onClick={openEditForm} disabled={!selected}>✎ Edit Employee Details</button><button type="button" className="delete-action" onClick={handleDelete} disabled={!selected}>Delete Employee</button></div>

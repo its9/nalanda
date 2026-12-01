@@ -1,3 +1,4 @@
+// React UI for recent activity; owns the view interactions and calls shared API helpers as needed.
 function RecentActivity({ activities }) {
   return (
     <aside className="panel activity-panel">

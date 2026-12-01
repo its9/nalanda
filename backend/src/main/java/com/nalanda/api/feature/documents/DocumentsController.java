@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.documents;
 
+
+/* HTTP adapter for documents endpoints; validates requests and delegates to the feature service. */
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;

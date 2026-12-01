@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.nominations;
 
+
+/* Business workflows for the nominations feature; coordinates persistence and related services. */
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.time.LocalDate;
@@ -43,6 +45,38 @@ public class NominationsService {
             throw new ResourceNotFoundException("Nomination not found: " + id);
         }
         return items.get(0);
+    }
+
+    public PreviousAttendanceResponse previousAttendance(Long programId, Long employeeId) {
+        if (jdbc.queryForObject("SELECT COUNT(*) FROM programs WHERE id = ?", Integer.class, programId) == 0) {
+            throw new ResourceNotFoundException("Program not found: " + programId);
+        }
+        if (jdbc.queryForObject("SELECT COUNT(*) FROM employees WHERE id = ?", Integer.class, employeeId) == 0) {
+            throw new ResourceNotFoundException("Employee not found: " + employeeId);
+        }
+
+        int previousYear = LocalDate.now().getYear() - 1;
+        LocalDate yearStart = LocalDate.of(previousYear, 1, 1);
+        LocalDate nextYearStart = LocalDate.of(previousYear + 1, 1, 1);
+        Boolean attended = jdbc.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM attendance a
+                    JOIN programs attended_program ON attended_program.id = a.program_id
+                    JOIN programs selected_program ON selected_program.id = ?
+                    WHERE a.employee_id = ?
+                      AND LOWER(TRIM(attended_program.program_name)) = LOWER(TRIM(selected_program.program_name))
+                      AND UPPER(TRIM(a.status)) = 'PRESENT'
+                      AND a.attendance_date >= ?
+                      AND a.attendance_date < ?
+                )
+                """, Boolean.class, programId, employeeId,
+                java.sql.Date.valueOf(yearStart), java.sql.Date.valueOf(nextYearStart));
+        boolean alreadyAttended = Boolean.TRUE.equals(attended);
+        String message = alreadyAttended
+                ? "This employee already attended this program in " + previousYear + "."
+                : null;
+        return new PreviousAttendanceResponse(alreadyAttended, message);
     }
 
     public NominationResponse create(NominationRequest request) {

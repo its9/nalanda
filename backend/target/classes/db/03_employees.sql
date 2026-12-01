@@ -1,3 +1,4 @@
+-- Creates the employees table and documents its stored relationships.
 CREATE TABLE employees (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     employee_number VARCHAR(20) NOT NULL UNIQUE,

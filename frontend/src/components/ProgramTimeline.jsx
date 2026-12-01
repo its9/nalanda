@@ -1,3 +1,4 @@
+// React UI for program timeline; owns the view interactions and calls shared API helpers as needed.
 import { useState } from 'react'
 
 function parseDate(value) {

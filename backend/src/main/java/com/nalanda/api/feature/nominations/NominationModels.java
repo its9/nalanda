@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.nominations;
 
+
+/* Request, response, or domain data types used by the nominations feature. */
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
@@ -28,4 +30,7 @@ record NominationListResponse(List<NominationResponse> items, long total) {
 }
 
 record NominationBulkResponse(int created, String message) {
+}
+
+record PreviousAttendanceResponse(boolean alreadyAttendedPreviousYear, String message) {
 }

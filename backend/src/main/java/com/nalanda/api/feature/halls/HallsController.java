@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.halls;
 
+
+/* HTTP adapter for halls endpoints; validates requests and delegates to the feature service. */
 import java.time.LocalDate;
 
 import org.springframework.http.MediaType;

@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.users;
 
+
+/* HTTP adapter for users endpoints; validates requests and delegates to the feature service. */
 import org.springframework.http.ResponseEntity;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpHeaders;

@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.departments;
 
+
+/* Request, response, or domain data types used by the departments feature. */
 import jakarta.validation.constraints.NotBlank;
 
 import java.util.List;

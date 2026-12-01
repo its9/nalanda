@@ -1,3 +1,4 @@
+-- Creates the users table and documents its stored relationships.
 CREATE TABLE users (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     username VARCHAR(50) NOT NULL UNIQUE,

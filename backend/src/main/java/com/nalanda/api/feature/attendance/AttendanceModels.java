@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.attendance;
 
+
+/* Request, response, or domain data types used by the attendance feature. */
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 

@@ -1,3 +1,4 @@
+-- Creates the programs table and documents its stored relationships.
 CREATE TABLE programs (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     batch_number VARCHAR(50) NOT NULL,

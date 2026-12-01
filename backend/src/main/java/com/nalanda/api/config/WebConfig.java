@@ -1,5 +1,7 @@
 package com.nalanda.api.config;
 
+
+/* Configures cross-origin access for browser clients calling the API. */
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;

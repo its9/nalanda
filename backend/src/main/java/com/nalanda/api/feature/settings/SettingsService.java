@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.settings;
 
+
+/* Business workflows for the settings feature; coordinates persistence and related services. */
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;

@@ -12,7 +12,7 @@ The API is available under `http://localhost:8080/api`.
 
 ## MySQL schema
 
-The supplied database design is split into ordered table files under `src/main/resources/db/`. Each file contains one `CREATE TABLE` statement and creates no default records.
+The supplied database design is split into ordered SQL files under `src/main/resources/db/`. These create tables and apply schema migrations without creating default records.
 
 MySQL connection settings are available in `application.yml` and `application-mysql.yml`, and read from `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD`. The default backend profile connects to MySQL. Start with MySQL enabled explicitly using:
 
@@ -21,6 +21,10 @@ DB_USERNAME=root DB_PASSWORD= mvn spring-boot:run -Dspring-boot.run.profiles=mys
 ```
 
 The schema scripts are ready for the database, while feature services are still being migrated from in-memory storage to repositories.
+
+Employee records have separate BEL and personal email fields. Run `26_employee_emails.sql` once on an existing database before restarting the API; it adds the fields and classifies existing employee emails by whether they end in `@bel.co.in`. Fresh databases receive the migration when the ordered SQL files are applied.
+
+Employee records also have an optional SBU field, selected from the active Unit options. Run `27_employee_sbu.sql` once on an existing database before restarting the API.
 
 To create the schema directly with MySQL:
 

@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.feedback;
 
+
+/* Business workflows for the feedback feature; coordinates persistence and related services. */
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;

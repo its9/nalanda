@@ -1,5 +1,7 @@
 package com.nalanda.api.dashboard;
 
+
+/* Business workflows for the dashboard service feature; coordinates persistence and related services. */
 import java.util.List;
 
 import org.springframework.jdbc.core.JdbcTemplate;

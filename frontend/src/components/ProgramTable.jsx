@@ -1,3 +1,4 @@
+// React UI for program table; owns the view interactions and calls shared API helpers as needed.
 function ProgramTable({ programs }) {
   return (
     <section className="panel">

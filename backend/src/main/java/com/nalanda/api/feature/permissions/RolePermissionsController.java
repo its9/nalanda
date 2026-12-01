@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.permissions;
 
+
+/* HTTP adapter for permissions endpoints; validates requests and delegates to the feature service. */
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;

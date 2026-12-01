@@ -1,3 +1,4 @@
+// Primary application navigation and settings links.
 const navItems = [
   { name: 'Dashboard', icon: '⌂' },
   { name: 'Employees', icon: '👥' },

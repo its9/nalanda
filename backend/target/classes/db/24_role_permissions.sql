@@ -1,3 +1,4 @@
+-- Creates the role_permissions table and documents its stored relationships.
 CREATE TABLE role_permissions (
     role_id BIGINT NOT NULL,
     permission_code VARCHAR(100) NOT NULL,

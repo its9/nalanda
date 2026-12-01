@@ -1,3 +1,4 @@
+-- Creates the program_folders table and documents its stored relationships.
 CREATE TABLE program_folders (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     program_id BIGINT NOT NULL UNIQUE,

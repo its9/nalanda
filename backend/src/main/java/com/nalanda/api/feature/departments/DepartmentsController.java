@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.departments;
 
+
+/* HTTP adapter for departments endpoints; validates requests and delegates to the feature service. */
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;

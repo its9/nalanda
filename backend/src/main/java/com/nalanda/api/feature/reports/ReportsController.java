@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.reports;
 
+
+/* HTTP adapter for reports endpoints; validates requests and delegates to the feature service. */
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;

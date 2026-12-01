@@ -1,3 +1,4 @@
+// React UI for document management; owns the view interactions and calls shared API helpers as needed.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createProgramFolder, deleteDocument, deleteProgramFolder, getDocumentDownloadUrl, getDocumentPreviewUrl, getDocuments, getProgramFolders, getPrograms, uploadDocument } from '../api/dashboardApi'
 import ConfirmDialog from './ConfirmDialog'

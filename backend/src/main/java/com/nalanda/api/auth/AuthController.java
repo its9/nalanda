@@ -1,5 +1,7 @@
 package com.nalanda.api.auth;
 
+
+/* HTTP adapter for auth controller endpoints; validates requests and delegates to the feature service. */
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;

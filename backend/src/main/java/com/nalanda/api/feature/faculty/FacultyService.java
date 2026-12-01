@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.faculty;
 
+
+/* Business workflows for the faculty feature; coordinates persistence and related services. */
 import java.util.List;
 
 import org.springframework.jdbc.core.JdbcTemplate;

@@ -1,3 +1,4 @@
+-- Creates the program_halls table and documents its stored relationships.
 CREATE TABLE program_halls (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     program_id BIGINT NOT NULL,

@@ -1,3 +1,4 @@
+-- Creates the program_settings table and documents its stored relationships.
 CREATE TABLE program_settings (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     program_id BIGINT NOT NULL UNIQUE,

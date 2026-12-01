@@ -1,6 +1,7 @@
+// Shared header for organization branding, search, notifications, and mobile navigation.
 import { useState } from 'react'
 
-function Header({ onSearch, programs = [], organizationName = 'Bharat Electronics Limited (BEL)', wing = 'Quality Wing', logo = '' }) {
+function Header({ onSearch, programs = [], organizationName = 'Bharat Electronics Limited (BEL)', wing = 'Quality Wing', logo = '', menuOpen = false, onMenuToggle }) {
   const [query, setQuery] = useState('')
   const [notificationsOpen, setNotificationsOpen] = useState(false)
 
@@ -16,6 +17,15 @@ function Header({ onSearch, programs = [], organizationName = 'Bharat Electronic
 
   return (
     <header className="topbar">
+      <button
+        type="button"
+        className="menu-toggle mobile-menu-toggle"
+        onClick={onMenuToggle}
+        aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+        aria-expanded={menuOpen}
+      >
+        ☰
+      </button>
       <div className="brand-header">
         <div className="header-badge">{logo ? <img src={logo} alt="" /> : 'BEL'}</div>
         <div>

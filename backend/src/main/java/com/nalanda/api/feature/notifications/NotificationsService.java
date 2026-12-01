@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.notifications;
 
+
+/* Business workflows for the notifications feature; coordinates persistence and related services. */
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;

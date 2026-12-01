@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.roles;
 
+
+/* Business workflows for the roles feature; coordinates persistence and related services. */
 import java.util.List;
 
 import org.springframework.jdbc.core.JdbcTemplate;

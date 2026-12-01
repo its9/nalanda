@@ -1,3 +1,4 @@
+-- Creates the attendance table and documents its stored relationships.
 CREATE TABLE attendance (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     program_id BIGINT NOT NULL,

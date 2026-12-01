@@ -1,3 +1,5 @@
+/* Global base styles and typography used throughout the React application. */
+
 :root {
   font-family: Inter, 'Segoe UI', sans-serif;
   line-height: 1.5;

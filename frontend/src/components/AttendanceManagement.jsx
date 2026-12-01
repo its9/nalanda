@@ -1,3 +1,4 @@
+// React UI for attendance management; owns the view interactions and calls shared API helpers as needed.
 import { useEffect, useMemo, useState } from 'react'
 import { getAttendance, getNominatedAttendance, getNominatedProgramAttendance, getPrograms, saveAttendance } from '../api/dashboardApi'
 

@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.nominations;
 
+
+/* HTTP adapter for nominations endpoints; validates requests and delegates to the feature service. */
 import java.util.List;
 
 import org.springframework.core.io.ByteArrayResource;
@@ -38,6 +40,12 @@ public class NominationsController {
     @GetMapping("/{id}")
     public NominationResponse get(@PathVariable Long id) {
         return service.get(id);
+    }
+
+    @GetMapping("/history/previous-attendance")
+    public PreviousAttendanceResponse previousAttendance(@RequestParam Long programId,
+                                                         @RequestParam Long employeeId) {
+        return service.previousAttendance(programId, employeeId);
     }
 
     @PostMapping

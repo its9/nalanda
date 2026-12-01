@@ -1,3 +1,4 @@
+// React UI for resource view; owns the view interactions and calls shared API helpers as needed.
 import { useEffect, useState } from 'react'
 import { getResource } from '../api/dashboardApi'
 import HallResourceView from './HallResourceView'

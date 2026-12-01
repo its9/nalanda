@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.settings;
 
+
+/* HTTP adapter for settings endpoints; validates requests and delegates to the feature service. */
 import java.util.Map;
 
 import org.springframework.web.bind.annotation.GetMapping;

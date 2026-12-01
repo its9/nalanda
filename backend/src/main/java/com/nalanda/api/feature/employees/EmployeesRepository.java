@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.employees;
 
+
+/* Database queries and row mapping for the employees feature. */
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.util.ArrayList;
@@ -81,17 +83,20 @@ public class EmployeesRepository {
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbc.update(connection -> {
             PreparedStatement statement = connection.prepareStatement(
-                    "INSERT INTO employees (employee_number, employee_name, unit_id, department_id, designation, email, phone, internal_phone_number, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO employees (employee_number, employee_name, sbu, unit_id, department_id, designation, bel_email, personal_email, email, phone, internal_phone_number, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     new String[] { "id" });
             statement.setString(1, request.employeeId());
             statement.setString(2, request.name());
-            statement.setLong(3, unitId);
-            statement.setLong(4, departmentId);
-            statement.setString(5, request.designation());
-            statement.setString(6, request.email());
-            statement.setString(7, request.phone());
-            statement.setString(8, request.internalPhone());
-            statement.setString(9, request.status() == null ? "ACTIVE" : request.status());
+            statement.setString(3, request.sbu());
+            statement.setLong(4, unitId);
+            statement.setLong(5, departmentId);
+            statement.setString(6, request.designation());
+            statement.setString(7, request.belEmail());
+            statement.setString(8, request.personalEmail());
+            statement.setString(9, request.belEmail());
+            statement.setString(10, request.phone());
+            statement.setString(11, request.internalPhone());
+            statement.setString(12, request.status() == null ? "ACTIVE" : request.status());
             return statement;
         }, keyHolder);
         return findById(keyHolder.getKey().longValue()).orElseThrow();
@@ -102,9 +107,10 @@ public class EmployeesRepository {
         Long departmentId = findDepartmentId(request.department());
         Long unitId = findUnitId(request.unit());
         validateUnit(departmentId, unitId);
-        jdbc.update("UPDATE employees SET employee_number = ?, employee_name = ?, unit_id = ?, department_id = ?, designation = ?, email = ?, phone = ?, internal_phone_number = ?, status = ? WHERE id = ?",
-            request.employeeId(), request.name(), unitId, departmentId,
-            request.designation(), request.email(), request.phone(), request.internalPhone(),
+        jdbc.update("UPDATE employees SET employee_number = ?, employee_name = ?, sbu = ?, unit_id = ?, department_id = ?, designation = ?, bel_email = ?, personal_email = ?, email = ?, phone = ?, internal_phone_number = ?, status = ? WHERE id = ?",
+            request.employeeId(), request.name(), request.sbu(), unitId, departmentId,
+            request.designation(), request.belEmail(), request.personalEmail(), request.belEmail(),
+            request.phone(), request.internalPhone(),
             request.status() == null ? "ACTIVE" : request.status(), id);
         return findById(id).orElseThrow();
     }
@@ -118,9 +124,9 @@ public class EmployeesRepository {
     }
 
     public byte[] export() {
-        StringBuilder csv = new StringBuilder("employeeId,name,department,unit,email,phone,internalPhone,designation,joiningDate,status\n");
-        list(null, null).forEach(employee -> csv.append(row(employee.employeeId(), employee.name(), employee.department(),
-            employee.unit(), employee.email(), employee.phone(), employee.internalPhone(), employee.designation(),
+        StringBuilder csv = new StringBuilder("employeeId,name,sbu,department,unit,belEmail,personalEmail,phone,internalPhone,designation,joiningDate,status\n");
+        list(null, null).forEach(employee -> csv.append(row(employee.employeeId(), employee.name(), employee.sbu(),
+            employee.department(), employee.unit(), employee.belEmail(), employee.personalEmail(), employee.phone(), employee.internalPhone(), employee.designation(),
                 employee.joiningDate() == null ? "" : employee.joiningDate().toString(), employee.status())));
         return csv.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
     }
@@ -147,12 +153,14 @@ public class EmployeesRepository {
     }
 
     private String selectSql() {
-        return "SELECT e.id, e.employee_number AS employee_code, e.employee_name AS name, e.email, e.phone, e.internal_phone_number, e.designation, e.status, d.dept_code, d.dept_name, u.unit_code, u.unit_name FROM employees e JOIN departments d ON d.id = e.department_id JOIN units u ON u.id = e.unit_id";
+        return "SELECT e.id, e.employee_number AS employee_code, e.employee_name AS name, e.sbu, e.bel_email, e.personal_email, e.phone, e.internal_phone_number, e.designation, e.status, d.dept_code, d.dept_name, u.unit_code, u.unit_name FROM employees e JOIN departments d ON d.id = e.department_id JOIN units u ON u.id = e.unit_id";
     }
 
     private EmployeeResponse map(ResultSet result, int rowNumber) throws java.sql.SQLException {
         return new EmployeeResponse(result.getLong("id"), result.getString("employee_code"), result.getString("name"),
-                result.getString("dept_name"), result.getString("unit_name"), result.getString("email"),
+                result.getString("sbu"),
+                result.getString("dept_name"), result.getString("unit_name"),
+                result.getString("bel_email"), result.getString("personal_email"),
                 result.getString("phone"), result.getString("internal_phone_number"), result.getString("designation"),
             null, result.getString("status"));
     }

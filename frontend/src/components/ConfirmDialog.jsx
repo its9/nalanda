@@ -1,3 +1,4 @@
+// React UI for confirm dialog; owns the view interactions and calls shared API helpers as needed.
 function ConfirmDialog({ message, onConfirm, onCancel, title = 'Confirm Delete', confirmLabel = 'Delete' }) {
   return (
     <div className="confirm-backdrop" role="presentation">

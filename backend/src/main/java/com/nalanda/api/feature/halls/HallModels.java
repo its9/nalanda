@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.halls;
 
+
+/* Request, response, or domain data types used by the halls feature. */
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;

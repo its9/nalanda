@@ -1,3 +1,4 @@
+-- Creates the departments table and documents its stored relationships.
 CREATE TABLE departments (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     unit_id BIGINT NOT NULL,

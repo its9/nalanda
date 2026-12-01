@@ -1,3 +1,4 @@
+-- Creates the roles table and documents its stored relationships.
 CREATE TABLE roles (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     role_name VARCHAR(50) NOT NULL UNIQUE,

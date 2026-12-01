@@ -1,3 +1,4 @@
+// Application shell: coordinates shared data, page navigation, and feature views.
 import { useEffect, useState } from 'react'
 import './App.css'
 import { getDashboardData, getSettings } from './api/dashboardApi'
@@ -25,6 +26,7 @@ function App() {
   const [searchQuery, setSearchQuery] = useState('')
   const [sidebarPinned, setSidebarPinned] = useState(false)
   const [sidebarHovered, setSidebarHovered] = useState(false)
+  const [isMobile, setIsMobile] = useState(() => window.matchMedia('(max-width: 760px)').matches)
   const [branding, setBranding] = useState({ organizationName: 'Bharat Electronics Limited (BEL)', wing: 'Quality Wing', logo: '' })
   const resourceViews = ['Programs', 'Nominations', 'Attendance', 'Faculty', 'Halls', 'Reports', 'Documents', 'Feedback', 'Users & Roles', 'Backup & Restore', 'Settings']
 
@@ -36,6 +38,20 @@ function App() {
       // The page still navigates when browser storage is unavailable.
     }
   }
+
+  function handleNavigate(view) {
+    navigateTo(view)
+    if (isMobile) {
+      setSidebarPinned(false)
+    }
+  }
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia('(max-width: 760px)')
+    const updateScreenSize = () => setIsMobile(mediaQuery.matches)
+    mediaQuery.addEventListener('change', updateScreenSize)
+    return () => mediaQuery.removeEventListener('change', updateScreenSize)
+  }, [])
 
   function handleSearch(query) {
     navigateTo('Employees')
@@ -98,7 +114,8 @@ function App() {
 
   return (
     <div className="app-shell">
-      <Sidebar activeItem={activeView} onNavigate={navigateTo} expanded={sidebarPinned || sidebarHovered} pinned={sidebarPinned} onTogglePin={() => setSidebarPinned((open) => !open)} onMouseEnter={() => setSidebarHovered(true)} onMouseLeave={() => setSidebarHovered(false)} />
+      {sidebarPinned && <button type="button" className="sidebar-backdrop" aria-label="Close navigation menu" onClick={() => setSidebarPinned(false)} />}
+      <Sidebar activeItem={activeView} onNavigate={handleNavigate} expanded={sidebarPinned || (!isMobile && sidebarHovered)} pinned={sidebarPinned} onTogglePin={() => setSidebarPinned((open) => !open)} onMouseEnter={() => { if (!isMobile) setSidebarHovered(true) }} onMouseLeave={() => setSidebarHovered(false)} />
 
       <main className="main-panel">
         <Header onSearch={handleSearch} programs={dashboard?.programs || []} organizationName={branding.organizationName} wing={branding.wing} logo={branding.logo} menuOpen={sidebarPinned} onMenuToggle={() => setSidebarPinned((open) => !open)} />

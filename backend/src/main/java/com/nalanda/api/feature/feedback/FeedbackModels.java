@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.feedback;
 
+
+/* Request, response, or domain data types used by the feedback feature. */
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;

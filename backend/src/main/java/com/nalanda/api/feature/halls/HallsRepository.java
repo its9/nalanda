@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.halls;
 
+
+/* Database queries and row mapping for the halls feature. */
 import java.sql.ResultSet;
 import java.util.List;
 import java.util.Optional;

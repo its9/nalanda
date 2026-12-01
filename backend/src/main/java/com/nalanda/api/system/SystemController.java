@@ -1,5 +1,7 @@
 package com.nalanda.api.system;
 
+
+/* Exposes system-level endpoints such as the service health check. */
 import java.time.Instant;
 
 import org.springframework.web.bind.annotation.GetMapping;

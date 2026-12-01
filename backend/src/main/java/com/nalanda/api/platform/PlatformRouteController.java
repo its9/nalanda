@@ -1,5 +1,7 @@
 package com.nalanda.api.platform;
 
+
+/* Provides compatibility routes that delegate to feature APIs. */
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;

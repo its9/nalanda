@@ -1,3 +1,4 @@
+-- Creates the units table and documents its stored relationships.
 CREATE TABLE units (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     unit_code VARCHAR(20) NOT NULL UNIQUE,

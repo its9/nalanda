@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.permissions;
 
+
+/* Business workflows for the permissions feature; coordinates persistence and related services. */
 import java.util.List;
 
 import org.springframework.jdbc.core.JdbcTemplate;

@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.departments;
 
+
+/* Business workflows for the departments feature; coordinates persistence and related services. */
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;

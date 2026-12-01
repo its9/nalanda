@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.programs;
 
+
+/* HTTP adapter for programs endpoints; validates requests and delegates to the feature service. */
 import java.util.List;
 
 import org.springframework.http.ResponseEntity;

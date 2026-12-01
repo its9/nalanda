@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.faculty;
 
+
+/* Request, response, or domain data types used by the faculty feature. */
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 

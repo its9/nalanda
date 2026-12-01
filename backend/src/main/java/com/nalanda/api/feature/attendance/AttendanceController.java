@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.attendance;
 
+
+/* HTTP adapter for attendance endpoints; validates requests and delegates to the feature service. */
 import java.util.List;
 import java.time.LocalDate;
 

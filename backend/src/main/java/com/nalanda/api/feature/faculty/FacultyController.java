@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.faculty;
 
+
+/* HTTP adapter for faculty endpoints; validates requests and delegates to the feature service. */
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.DeleteMapping;

@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.employees;
 
+
+/* Business workflows for the employees feature; coordinates persistence and related services. */
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.HashMap;
@@ -17,6 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.transaction.annotation.Transactional;
 
+import jakarta.validation.Validator;
+
 import com.nalanda.api.common.ResourceNotFoundException;
 import com.nalanda.api.feature.attendance.AttendanceListResponse;
 import com.nalanda.api.feature.attendance.AttendanceService;
@@ -26,10 +30,12 @@ public class EmployeesService {
 
     private final EmployeesRepository repository;
     private final AttendanceService attendanceService;
+    private final Validator validator;
 
-    public EmployeesService(EmployeesRepository repository, AttendanceService attendanceService) {
+    public EmployeesService(EmployeesRepository repository, AttendanceService attendanceService, Validator validator) {
         this.repository = repository;
         this.attendanceService = attendanceService;
+        this.validator = validator;
     }
 
     public EmployeeListResponse list(String department, String unit) {
@@ -87,17 +93,40 @@ public class EmployeesService {
                 if (row == null || blank(row, formatter)) {
                     continue;
                 }
-                repository.create(new EmployeeRequest(
+                String legacyEmail = value(row, columns, "email", formatter);
+                String belEmail = value(row, columns, "belemail", formatter);
+                String personalEmail = value(row, columns, "personalemail", formatter);
+                boolean legacyBelEmail = legacyEmail != null
+                        && legacyEmail.toLowerCase(Locale.ROOT).endsWith("@bel.co.in");
+                if ((belEmail == null || belEmail.isBlank()) && legacyBelEmail) {
+                    belEmail = legacyEmail;
+                }
+                if ((personalEmail == null || personalEmail.isBlank()) && legacyEmail != null
+                        && !legacyBelEmail) {
+                    personalEmail = legacyEmail;
+                }
+                EmployeeRequest request = new EmployeeRequest(
                         value(row, columns, "employeeid", formatter),
                         value(row, columns, "name", formatter),
+                        value(row, columns, "sbu", formatter),
                         value(row, columns, "department", formatter),
                         value(row, columns, "unit", formatter),
-                        value(row, columns, "email", formatter),
+                        belEmail,
+                        personalEmail,
                         value(row, columns, "phone", formatter),
                         value(row, columns, "internalphone", formatter),
                         value(row, columns, "designation", formatter),
                         null,
-                        defaultStatus(value(row, columns, "status", formatter))));
+                        defaultStatus(value(row, columns, "status", formatter)));
+                var violations = validator.validate(request);
+                if (!violations.isEmpty()) {
+                    String errors = violations.stream()
+                            .map(violation -> violation.getPropertyPath() + ": " + violation.getMessage())
+                            .sorted()
+                            .collect(java.util.stream.Collectors.joining(", "));
+                    throw new IllegalArgumentException("Invalid employee data on row " + (rowIndex + 1) + ": " + errors);
+                }
+                repository.create(request);
                 imported++;
             }
         } catch (IOException | RuntimeException error) {
@@ -139,8 +168,14 @@ public class EmployeesService {
                     || normalized.equals("unitcodeorname") || normalized.contains("unit")) {
                     columns.putIfAbsent("unit", cellIndex);
                 }
+                if (normalized.equals("strategicbusinessunit")) {
+                    columns.putIfAbsent("sbu", cellIndex);
+                }
                 if (normalized.equals("internalphonenumber") || normalized.equals("internalphone")) {
                     columns.putIfAbsent("internalphone", cellIndex);
+                }
+                if (normalized.equals("corporateemail") || normalized.equals("workemail")) {
+                    columns.putIfAbsent("belemail", cellIndex);
                 }
             }
         }
@@ -182,7 +217,7 @@ public class EmployeesService {
     }
 
     public byte[] template() {
-        return "employeeId,name,department,unit,email,phone,internalPhone,designation,joiningDate,status\n"
+        return "employeeId,name,sbu,department,unit,belEmail,personalEmail,phone,internalPhone,designation,joiningDate,status\n"
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8);
     }
 

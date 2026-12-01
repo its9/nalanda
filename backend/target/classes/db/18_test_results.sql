@@ -1,3 +1,4 @@
+-- Creates the test_results table and documents its stored relationships.
 CREATE TABLE test_results (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     test_id BIGINT NOT NULL,

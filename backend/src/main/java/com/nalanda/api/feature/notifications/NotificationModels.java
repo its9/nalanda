@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.notifications;
 
+
+/* Request, response, or domain data types used by the notifications feature. */
 import java.time.Instant;
 import java.util.List;
 

@@ -1,5 +1,7 @@
 package com.nalanda.api.auth;
 
+
+/* Business workflows for the auth service feature; coordinates persistence and related services. */
 import com.nalanda.api.auth.AuthController.ChangePasswordRequest;
 import com.nalanda.api.auth.AuthController.ForgotPasswordRequest;
 import com.nalanda.api.auth.AuthController.LoginRequest;

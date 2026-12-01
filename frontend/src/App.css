@@ -1,3 +1,5 @@
+/* Responsive layouts and visual styles for the dashboard shell and feature pages. */
+
 .app-shell {
   display: flex;
   min-height: 100vh;
@@ -5,6 +7,7 @@
   color: #132b49;
 }
 
+/* Collapsible navigation, shared header controls, and the main application frame. */
 .sidebar {
   width: 72px;
   position: sticky;
@@ -206,6 +209,11 @@
   background: #0d70d5;
 }
 
+.mobile-menu-toggle,
+.sidebar-backdrop {
+  display: none;
+}
+
 .brand-header {
   display: flex;
   align-items: center;
@@ -293,6 +301,7 @@
 }
 .notification-popover strong { display: block; margin-bottom: 8px; color: #173e6d; }.notification-popover > span { color: #6a82a0; }.notification-item { padding: 7px 0; border-top: 1px solid #e5edf5; }.notification-item b, .notification-item small { display: block; }.notification-item b { color: #24598b; font-size: .7rem; }.notification-item small { margin-top: 2px; color: #7187a1; font-size: .62rem; }
 
+/* Shared table and summary styles for simple resource views. */
 .resource-page {
   color: #163b68;
 }
@@ -385,6 +394,7 @@
   color: #587196;
 }
 
+/* Hall overview, inventory table, detail panel, and booking summaries. */
 .hall-heading { margin-bottom: 14px; }
 .hall-stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
 .hall-stat-card { display: flex; gap: 12px; align-items: center; padding: 14px 16px; border: 1px solid #d5e8f7; border-radius: 7px; background: linear-gradient(135deg, #f6fbff, #eef8ff); }
@@ -437,6 +447,7 @@
 @media (max-width: 900px) { .hall-stat-grid { grid-template-columns: repeat(2, 1fr); } .hall-main-grid, .hall-lower-grid { grid-template-columns: 1fr; } }
 @media (max-width: 620px) { .hall-tabs { flex-wrap: wrap; } .hall-tabs input { width: 100%; margin-left: 0; } .hall-stat-grid { grid-template-columns: 1fr; } }
 
+/* Backup destination, scheduling, and confirmation dialog layouts. */
 .backup-path-panel {
   display: flex;
   align-items: end;
@@ -564,6 +575,7 @@
   margin-top: 18px;
 }
 
+/* Program timeline track, date markers, and hover details. */
 .program-timeline {
   margin-bottom: 14px;
   padding: 14px 18px 12px;
@@ -665,6 +677,7 @@
   .backup-path-panel { align-items: stretch; flex-direction: column; }
 }
 
+/* Employee detail actions and shared employee form controls. */
 .employee-detail-actions {
   display: flex;
   gap: 8px;
@@ -732,6 +745,15 @@
   color: #183f6b;
 }
 
+.employee-modal input[aria-invalid="true"] {
+  border-color: #c2414f;
+}
+
+.field-warning {
+  color: #c2414f;
+  font-size: 0.7rem;
+}
+
 .employee-modal select {
   width: 100%;
   height: 34px;
@@ -754,6 +776,17 @@
   font-size: 0.75rem;
 }
 
+.nomination-warning {
+  margin: 0;
+  padding: 8px;
+  border: 1px solid #f0c36d;
+  border-radius: 4px;
+  background: #fff8e6;
+  color: #895b00;
+  font-size: 0.75rem;
+}
+
+/* Program list filters, status badges, and schedule details. */
 .program-stat-grid { display: grid; grid-template-columns: repeat(5, minmax(140px, 1fr)); gap: 10px; margin-bottom: 10px; }
 .program-delete-toolbar { display: flex; justify-content: flex-end; margin-bottom: 6px; }
 .delete-action { border-color: #f2b7bd !important; color: #c2414f !important; }
@@ -778,8 +811,10 @@
 @media (max-width: 1100px) { .program-stat-grid { grid-template-columns: repeat(3, 1fr); } .program-content-grid { grid-template-columns: 1fr; } }
 @media (max-width: 760px) { .program-stat-grid, .program-filters { grid-template-columns: 1fr; flex-direction: column; align-items: stretch; } }
 
+/* Employee directory, profile details, and employee-specific summaries. */
 .employee-page { color: #163b68; }
 
+/* User and role administration, including permission controls. */
 .users-roles-page { color: #163b68; }
 .users-summary-grid { display: grid; grid-template-columns: repeat(2, minmax(180px, 270px)); gap: 12px; margin: 0 0 14px; }
 .users-summary-card { display: flex; flex-direction: column; gap: 5px; padding: 16px 20px; border: 1px solid #c9def2; border-radius: 9px; background: linear-gradient(135deg, #eef7ff, #e5f1ff); }
@@ -808,6 +843,8 @@
 .permissions-grid { display: grid; grid-template-columns: repeat(3, minmax(180px, 1fr)); gap: 10px; margin: 14px 0; }
 .permission-checkbox { display: flex; align-items: center; gap: 8px; padding: 10px; border: 1px solid #dce9f5; border-radius: 6px; background: #f8fbff; color: #31577f; font-size: .78rem; }
 .permission-checkbox input { accent-color: #0d70d5; }
+
+/* Attendance summaries, filters, records, and per-session actions. */
 .attendance-stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
 .attendance-stat-grid-five { grid-template-columns: repeat(5, 1fr); }
 .attendance-stat-card { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 13px; border: 1px solid #d9e9f6; border-radius: 6px; background: linear-gradient(135deg, #f7fbff, #eef8ff); }
@@ -843,6 +880,8 @@
 @media (max-width: 720px) { .permissions-grid { grid-template-columns: 1fr; } }
 @media (max-width: 1100px) { .attendance-stat-grid-five { grid-template-columns: repeat(3, 1fr); } .attendance-filters { grid-template-columns: repeat(3, 1fr); } }
 @media (max-width: 900px) { .attendance-stat-grid, .attendance-stat-grid-five { grid-template-columns: repeat(2, 1fr); } .attendance-content-grid, .attendance-lower-grid { grid-template-columns: 1fr; } .attendance-filters { grid-template-columns: repeat(2, 1fr); } }
+
+/* Common page headings, action buttons, and settings-section components. */
 .page-heading { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 8px 8px 16px; }
 .page-heading h2 { display: inline; margin: 0 0 0 10px; color: #0d2f5c; font-size: 1.55rem; }
 .page-heading p { margin: 4px 0 0 34px; color: #5d779b; font-size: 0.82rem; }
@@ -1007,6 +1046,7 @@
   }
 }
 
+/* Settings success and error banners. */
 .success-message {
   border: 1px solid #b7e4c7;
   background: #eefbf2;
@@ -1019,6 +1059,7 @@
   color: #b33d48;
 }
 
+/* Program settings overview, configuration cards, and editable controls. */
 .settings-page-header {
   display: flex;
   align-items: flex-start;
@@ -1451,6 +1492,7 @@
   }
 }
 
+/* Employee, nomination, and faculty directory summaries, tables, and details. */
 .employee-stat-grid { display: grid; grid-template-columns: repeat(5, minmax(140px, 1fr)); gap: 10px; margin-bottom: 10px; }
 .employee-stat { min-height: 68px; display: flex; align-items: center; gap: 12px; padding: 10px 13px; border: 1px solid #dbe8f5; border-radius: 5px; background: #eff8ff; }
 .employee-stat.green { background: #f0fcf7; }.employee-stat.red { background: #fff4f6; }.employee-stat.orange { background: #fffaf0; }.employee-stat.navy { background: #f2f8ff; }
@@ -1482,6 +1524,7 @@
 @media (max-width: 900px) { .faculty-stat-grid { grid-template-columns: repeat(2, 1fr); }.faculty-content-grid, .faculty-lower-grid { grid-template-columns: 1fr; }.faculty-filters { flex-wrap: wrap; } }
 @media (max-width: 760px) { .page-heading, .employee-filters { flex-direction: column; align-items: stretch; }.page-actions { flex-wrap: wrap; }.employee-stat-grid { grid-template-columns: 1fr 1fr; } }
 
+/* Shared header search and dashboard overview cards and charts. */
 .search-box {
   display: flex;
   align-items: center;
@@ -1748,6 +1791,7 @@
   color: #0d2a48;
 }
 
+/* Document library layout, folder tree, file table, and quick actions. */
 .document-page { color: #173b68; }
 .document-heading { display: flex; align-items: center; gap: 14px; margin: 4px 0 8px; }
 .document-title-wrap { display: flex; align-items: center; gap: 12px; flex: 1; }
@@ -1763,6 +1807,8 @@
 .document-bottom-grid { display: grid; grid-template-columns: 1.4fr 1fr .85fr; gap: 9px; margin-top: 9px; }.recent-documents, .statistics, .quick-actions-doc { padding: 9px; }.subpanel-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }.subpanel-heading button { border: 0; background: transparent; color: #0878ed; font-size: .62rem; cursor: pointer; }.recent-row { display: grid; grid-template-columns: 20px 1.1fr 1.35fr .7fr .7fr; align-items: center; gap: 4px; padding: 5px 0; border-top: 1px solid #edf2f7; color: #466887; font-size: .55rem; }.recent-row .file-badge { margin: 0; }.recent-row strong { overflow: hidden; text-overflow: ellipsis; }.recent-row small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }.stats-content { display: flex; align-items: center; gap: 11px; padding-top: 7px; }.document-donut { flex: 0 0 105px; width: 105px; height: 105px; display: flex; flex-direction: column; justify-content: center; align-items: center; border-radius: 50%; background: conic-gradient(#ef3043 0 40%, #1687eb 40% 60%, #18a568 60% 75%, #f3b129 75% 85%, #5d9fe5 85% 95%, #8b4ed3 95%); box-shadow: inset 0 0 0 24px white; color: #274c76; }.document-donut strong { font-size: 1rem; }.document-donut span { font-size: .58rem; }.statistics ul { list-style: none; padding: 0; margin: 0; width: 100%; font-size: .59rem; color: #466887; }.statistics li { display: flex; align-items: center; gap: 5px; margin: 5px 0; }.statistics li i { width: 9px; height: 9px; border-radius: 50%; background: #ef3043; }.statistics li i.doc { background: #1687eb; }.statistics li i.excel { background: #18a568; }.statistics li i.ppt { background: #f3b129; }.statistics li i.image { background: #5d9fe5; }.statistics li i.other { background: #8b4ed3; }.statistics li b { margin-left: auto; color: #234d7a; }.quick-actions-doc { display: flex; flex-direction: column; gap: 5px; }.quick-actions-doc h3 { margin-bottom: 3px; }.quick-actions-doc button { border: 1px solid #bedcf2; border-radius: 4px; padding: 6px 8px; background: #eaf6ff; color: #0870d4; text-align: left; font-size: .61rem; cursor: pointer; }.quick-actions-doc button:nth-child(3) { background: #fff4d8; color: #ba7912; border-color: #f5dca1; }.quick-actions-doc button:nth-child(4) { background: #e2f9ee; color: #138052; border-color: #b9e8d0; }.quick-actions-doc button:nth-child(5) { background: #f1e8ff; color: #7241be; border-color: #dfc9ff; }.quick-actions-doc .danger { background: #ffe5e8; color: #db2e48; border-color: #ffc0c9; }
 @media (max-width: 1050px) { .document-heading { flex-wrap: wrap; }.document-title-wrap { min-width: 100%; }.document-bottom-grid { grid-template-columns: 1fr 1fr; }.quick-actions-doc { grid-column: span 2; }.document-layout { grid-template-columns: 205px minmax(0, 1fr); } }
 @media (max-width: 760px) { .document-heading { align-items: stretch; }.storage-box, .primary-action { width: 100%; }.document-layout { grid-template-columns: 1fr; }.document-toolbar { align-items: stretch; flex-direction: column; }.document-toolbar div, .document-toolbar input { width: 100%; }.document-bottom-grid { grid-template-columns: 1fr; }.quick-actions-doc { grid-column: auto; }.recent-row { grid-template-columns: 20px 1fr 1fr; }.recent-row small:nth-last-child(-n+2) { display: none; } }
+
+/* Shared program selection, folder dialogs, confirmation dialogs, and toasts. */
 .program-select-label { display: block; margin: 8px 0 4px; color: #55769a; font-size: .61rem; }
 .program-select { width: 100%; height: 31px; border: 1px solid #a9cbe8; border-radius: 4px; padding: 0 7px; background: white; color: #244e7e; font-size: .64rem; outline: none; }
 .program-select:focus { border-color: #0878ed; box-shadow: 0 0 0 2px rgba(8, 120, 237, .12); }
@@ -1781,6 +1827,7 @@
   color: #5f7798;
 }
 
+/* Dashboard chart legend. */
 .legend {
   list-style: none;
   padding: 0;
@@ -2150,13 +2197,65 @@
   }
 }
 
+/* Mobile drawer and stacked page layout for narrow screens. */
 @media (max-width: 760px) {
   .app-shell {
     flex-direction: column;
   }
 
   .sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 1001;
+    width: min(280px, 85vw);
+    height: 100vh;
+    height: 100dvh;
+    max-height: 100vh;
+    max-height: 100dvh;
+    transform: translateX(-100%);
+    box-shadow: 8px 0 24px rgba(8, 35, 66, 0.22);
+  }
+
+  .sidebar.expanded {
+    width: min(280px, 85vw);
+    transform: translateX(0);
+  }
+
+  .sidebar.collapsed {
+    transform: translateX(-100%);
+  }
+
+  .sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    border: 0;
+    background: rgba(8, 24, 42, 0.45);
+  }
+
+  .main-panel {
     width: 100%;
+    min-width: 0;
+    padding: 12px;
+  }
+
+  .mobile-menu-toggle {
+    display: inline-flex;
+    position: absolute;
+    top: 8px;
+    left: 0;
+    z-index: 2;
+    align-items: center;
+    justify-content: center;
+    background: #0d70d5;
+    color: white;
+  }
+
+  .topbar {
+    position: relative;
+    padding-top: 52px;
   }
 
   .topbar,
@@ -2190,6 +2289,7 @@
   padding: 18px;
 }
 
+/* Feedback dashboard filters, analytics, response table, and detail panels. */
 .feedback-page {
   display: flex;
   flex-direction: column;
@@ -2721,6 +2821,7 @@
   line-height: 1.7;
 }
 
+/* Feedback dashboard breakpoints for tablet and mobile layouts. */
 @media (max-width: 1100px) {
   .feedback-summary-grid,
   .feedback-analytics-grid,

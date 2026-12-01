@@ -1,3 +1,4 @@
+-- Creates the reports table and documents its stored relationships.
 CREATE TABLE reports (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     report_name VARCHAR(150) NOT NULL,

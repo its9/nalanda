@@ -1,3 +1,4 @@
+// React UI for hall resource view; owns the view interactions and calls shared API helpers as needed.
 import { useEffect, useMemo, useState } from 'react'
 import { createHall, deleteHall, getHallPhotoUrl, getResource, updateHall } from '../api/dashboardApi'
 import ConfirmDialog from './ConfirmDialog'

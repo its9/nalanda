@@ -1,3 +1,4 @@
+// React entry point: mounts the root application into the HTML page.
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'

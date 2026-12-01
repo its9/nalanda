@@ -1,3 +1,4 @@
+// React UI for faculty management; owns the view interactions and calls shared API helpers as needed.
 import { useEffect, useMemo, useState } from 'react'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:8080/api'

@@ -1,3 +1,4 @@
+// React UI for feedback management; owns the view interactions and calls shared API helpers as needed.
 import { useEffect, useMemo, useState } from 'react'
 import { getResource } from '../api/dashboardApi'
 

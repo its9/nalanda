@@ -1,3 +1,4 @@
+// React UI for backup resource view; owns the view interactions and calls shared API helpers as needed.
 import { useEffect, useState } from 'react'
 import { createBackup, getBackupDrives, getBackupSettings, restoreBackup, updateBackupSettings, verifyBackup } from '../api/dashboardApi'
 

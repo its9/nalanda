@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.approvals;
 
+
+/* Focused tests for the approvals behavior and validation. */
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import org.junit.jupiter.api.Test;

@@ -1,3 +1,4 @@
+// React UI for program settings page; owns the view interactions and calls shared API helpers as needed.
 import { useEffect, useMemo, useState } from 'react'
 import { getSettings, updateSettings } from '../api/dashboardApi'
 

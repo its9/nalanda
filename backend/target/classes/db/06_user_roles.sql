@@ -1,3 +1,4 @@
+-- Creates the user_roles table and documents its stored relationships.
 CREATE TABLE user_roles (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     user_id BIGINT NOT NULL,

@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.approvals;
 
+
+/* Request, response, or domain data types used by the approvals feature. */
 import java.time.Instant;
 import java.util.List;
 

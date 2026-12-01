@@ -1,5 +1,7 @@
 package com.nalanda.api.common;
 
+
+/* Maps application exceptions to consistent HTTP error responses. */
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;

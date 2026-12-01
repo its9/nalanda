@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.documents;
 
+
+/* Business workflows for the documents feature; coordinates persistence and related services. */
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;

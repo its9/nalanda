@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.halls;
 
+
+/* Business workflows for the halls feature; coordinates persistence and related services. */
 import java.time.LocalDate;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;

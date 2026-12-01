@@ -1,5 +1,7 @@
 package com.nalanda.api.common;
 
+
+/* Backend types for the api error feature. */
 import java.time.Instant;
 import java.util.Map;
 

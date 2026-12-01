@@ -1,3 +1,4 @@
+-- Creates the faculty table and documents its stored relationships.
 CREATE TABLE faculty (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     faculty_name VARCHAR(100) NOT NULL,

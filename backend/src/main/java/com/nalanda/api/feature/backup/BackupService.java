@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.backup;
 
+
+/* Business workflows for the backup feature; coordinates persistence and related services. */
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;

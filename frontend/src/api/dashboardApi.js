@@ -1,3 +1,4 @@
+// Central API client: builds backend requests and exposes helpers used by React views.
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080/api'
 
 async function request(path) {

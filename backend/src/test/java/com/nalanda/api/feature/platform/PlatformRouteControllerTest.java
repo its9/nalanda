@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.platform;
 
+
+/* Focused tests for the platform behavior and validation. */
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

@@ -1,5 +1,7 @@
 package com.nalanda.api.feature.feedback;
 
+
+/* HTTP adapter for feedback endpoints; validates requests and delegates to the feature service. */
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
