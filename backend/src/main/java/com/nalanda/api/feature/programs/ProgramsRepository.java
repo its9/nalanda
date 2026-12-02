@@ -6,12 +6,14 @@ import java.sql.PreparedStatement;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.nalanda.api.common.ResourceNotFoundException;
 
@@ -44,6 +46,7 @@ public class ProgramsRepository {
                 "%" + (name == null ? "" : name) + "%");
     }
 
+    @Transactional
     public ProgramResponse create(ProgramRequest request) {
         Long programTypeId = findProgramTypeId(request.type());
         LocalDate startDate = scheduleDate(request.startDate(), request.endDate(), request.status(), true);
@@ -68,9 +71,11 @@ public class ProgramsRepository {
         }, keyHolder);
         Long id = keyHolder.getKey().longValue();
         syncHall(id, request.hall(), startDate, endDate);
+        saveEligibleDesignations(id, request.eligibleDesignations());
         return findById(id).orElseThrow();
     }
 
+    @Transactional
     public ProgramResponse update(Long id, ProgramRequest request) {
         findById(id).orElseThrow(() -> new ResourceNotFoundException("Program not found: " + id));
         Long programTypeId = findProgramTypeId(request.type());
@@ -83,6 +88,7 @@ public class ProgramsRepository {
                 endDate == null ? null : java.sql.Date.valueOf(endDate),
                 programDays, programDays * request.hoursPerDay(), request.status(), id);
         syncHall(id, request.hall(), startDate, endDate);
+        saveEligibleDesignations(id, request.eligibleDesignations());
         return findById(id).orElseThrow();
     }
 
@@ -103,7 +109,25 @@ public class ProgramsRepository {
     }
 
     private String selectSql() {
-        return "SELECT p.id, p.batch_number, p.program_code, p.program_name, p.description, pt.type_name AS program_type, CASE WHEN p.status = 'CANCELLED' THEN 'CANCELLED' WHEN p.status = 'PLANNED' THEN 'PLANNED' WHEN p.start_date IS NOT NULL AND p.end_date IS NOT NULL AND CURRENT_DATE > p.end_date THEN 'COMPLETED' WHEN p.start_date IS NOT NULL AND p.end_date IS NOT NULL AND CURRENT_DATE BETWEEN p.start_date AND p.end_date THEN 'ONGOING' WHEN p.status IN ('SCHEDULED', 'ONGOING') THEN 'SCHEDULED' ELSE p.status END AS effective_status, YEAR(p.start_date) AS program_year, MONTH(p.start_date) AS program_month, p.num_days, p.total_hours, p.start_date, p.end_date, h.hall_name AS hall_name FROM programs p JOIN program_types pt ON pt.id = p.program_type_id LEFT JOIN program_halls ph ON ph.program_id = p.id LEFT JOIN halls h ON h.id = ph.hall_id";
+        return """
+                SELECT p.id, p.batch_number, p.program_code, p.program_name, p.description,
+                       pt.type_name AS program_type,
+                       CASE WHEN p.status = 'CANCELLED' THEN 'CANCELLED'
+                            WHEN p.status = 'PLANNED' THEN 'PLANNED'
+                            WHEN p.start_date IS NOT NULL AND p.end_date IS NOT NULL AND CURRENT_DATE > p.end_date THEN 'COMPLETED'
+                            WHEN p.start_date IS NOT NULL AND p.end_date IS NOT NULL AND CURRENT_DATE BETWEEN p.start_date AND p.end_date THEN 'ONGOING'
+                            WHEN p.status IN ('SCHEDULED', 'ONGOING') THEN 'SCHEDULED'
+                            ELSE p.status END AS effective_status,
+                       YEAR(p.start_date) AS program_year, MONTH(p.start_date) AS program_month,
+                       p.num_days, p.total_hours, p.start_date, p.end_date, h.hall_name AS hall_name,
+                       COALESCE((SELECT GROUP_CONCAT(pd.designation ORDER BY pd.designation SEPARATOR ',')
+                                 FROM program_eligible_designations pd WHERE pd.program_id = p.id), '')
+                           AS eligible_designations
+                FROM programs p
+                JOIN program_types pt ON pt.id = p.program_type_id
+                LEFT JOIN program_halls ph ON ph.program_id = p.id
+                LEFT JOIN halls h ON h.id = ph.hall_id
+                """;
     }
 
     private ProgramResponse map(java.sql.ResultSet result, int rowNumber) throws java.sql.SQLException {
@@ -113,11 +137,40 @@ public class ProgramsRepository {
         java.sql.Date endSqlDate = result.getDate("end_date");
         LocalDate startDate = startSqlDate == null ? null : startSqlDate.toLocalDate();
         LocalDate endDate = endSqlDate == null ? null : endSqlDate.toLocalDate();
+        String storedDesignations = result.getString("eligible_designations");
+        List<String> eligibleDesignations = storedDesignations == null || storedDesignations.isBlank()
+                ? List.of()
+                : List.of(storedDesignations.split(","));
         return new ProgramResponse(result.getLong("id"), result.getString("batch_number"), result.getString("program_code"), result.getString("program_name"), result.getString("description"),
             null, result.getString("hall_name"), result.getString("program_type"), result.getString("effective_status"),
             startDate == null ? null : result.getInt("program_year"), startDate == null ? null : result.getInt("program_month"), programDays,
             programDays == 0 ? 0 : (int) Math.round(totalHours / programDays),
-            startDate, endDate);
+            startDate, endDate, eligibleDesignations);
+    }
+
+    private void saveEligibleDesignations(Long programId, List<String> requestedDesignations) {
+        if (requestedDesignations == null) return;
+        jdbc.update("DELETE FROM program_eligible_designations WHERE program_id = ?", programId);
+        List<String> designations = requestedDesignations.stream()
+                        .filter(value -> value != null && !value.isBlank())
+                        .map(value -> value.trim().toUpperCase(Locale.ROOT))
+                        .distinct()
+                        .sorted()
+                        .toList();
+        if (designations.isEmpty()) return;
+
+        List<String> knownDesignations = jdbc.query("""
+                SELECT DISTINCT UPPER(TRIM(designation))
+                FROM employees
+                WHERE designation IS NOT NULL AND TRIM(designation) <> ''
+                """, (result, row) -> result.getString(1));
+        for (String designation : designations) {
+            if (!knownDesignations.contains(designation)) {
+                throw new IllegalArgumentException("Employee designation not found: " + designation);
+            }
+            jdbc.update("INSERT INTO program_eligible_designations (program_id, designation) VALUES (?, ?)",
+                    programId, designation);
+        }
     }
 
     private void syncHall(Long programId, String hallName, LocalDate startDate, LocalDate endDate) {

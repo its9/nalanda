@@ -15,14 +15,16 @@ export function getDashboardData() {
   return Promise.all([
     request('/dashboard/summary'),
     request('/dashboard/programs'),
+    request('/dashboard/certifications'),
     request('/dashboard/attendance'),
     request('/dashboard/employees'),
     request('/dashboard/halls'),
     request('/dashboard/faculty'),
     request('/programs'),
-  ]).then(([summary, programsChart, attendance, employees, halls, faculty, programs]) => ({
+  ]).then(([summary, programsChart, certifications, attendance, employees, halls, faculty, programs]) => ({
     summary,
     programsChart,
+    certifications,
     attendance,
     employees,
     halls,
@@ -45,6 +47,39 @@ export async function getEmployees(filters = {}) {
 
 export function getEmployeeOptions() {
   return request('/employees/options')
+}
+
+export function getEmployeeTrainingHistory(employeeId) {
+  return request(`/employees/${encodeURIComponent(employeeId)}/training-history`)
+}
+
+async function departmentRequest(path, method = 'GET', department) {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method,
+    headers: department ? { 'Content-Type': 'application/json' } : undefined,
+    body: department ? JSON.stringify(department) : undefined,
+  })
+  const result = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    throw new Error(result.message || `Department request failed: ${response.status}`)
+  }
+  return result
+}
+
+export function getDepartments() {
+  return departmentRequest('/departments')
+}
+
+export function createDepartment(department) {
+  return departmentRequest('/departments', 'POST', department)
+}
+
+export function updateDepartment(id, department) {
+  return departmentRequest(`/departments/${encodeURIComponent(id)}`, 'PUT', department)
+}
+
+export function deleteDepartment(id) {
+  return departmentRequest(`/departments/${encodeURIComponent(id)}`, 'DELETE')
 }
 
 export function getResource(path) {
@@ -243,10 +278,10 @@ export async function createEmployee(employee) {
   return response.json()
 }
 
-export async function updateEmployee(id, employee) {
+export async function updateEmployee(employeeId, employee) {
   const payload = { ...employee, unit: employee.unit || employee.wing }
   delete payload.wing
-  const response = await fetch(`${API_BASE_URL}/employees/${id}`, {
+  const response = await fetch(`${API_BASE_URL}/employees/${encodeURIComponent(employeeId)}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -290,8 +325,8 @@ export async function exportEmployees() {
   URL.revokeObjectURL(url)
 }
 
-export async function deleteEmployee(id) {
-  const response = await fetch(`${API_BASE_URL}/employees/${id}`, { method: 'DELETE' })
+export async function deleteEmployee(employeeId) {
+  const response = await fetch(`${API_BASE_URL}/employees/${encodeURIComponent(employeeId)}`, { method: 'DELETE' })
   if (!response.ok) {
     const error = await response.json().catch(() => ({}))
     throw new Error(error.message || `Employee deletion failed: ${response.status}`)

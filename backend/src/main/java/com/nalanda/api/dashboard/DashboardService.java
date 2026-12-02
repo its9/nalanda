@@ -31,6 +31,20 @@ public class DashboardService {
         return groupedStatuses("SELECT status, COUNT(*) FROM programs GROUP BY status", List.of("COMPLETED", "ONGOING", "PLANNED", "CANCELLED"));
     }
 
+    public List<DashboardController.CertificationSummary> certifications() {
+        return jdbc.query("""
+                SELECT p.program_name,
+                       COUNT(DISTINCT CASE WHEN UPPER(a.status) = 'PRESENT' THEN a.employee_id END) AS people_count
+                FROM programs p
+                JOIN program_types pt ON pt.id = p.program_type_id
+                LEFT JOIN attendance a ON a.program_id = p.id
+                WHERE LOWER(TRIM(pt.type_name)) = 'certification'
+                GROUP BY p.id, p.program_name
+                ORDER BY p.program_name
+                """, (result, row) -> new DashboardController.CertificationSummary(
+                result.getString("program_name"), result.getLong("people_count")));
+    }
+
     public DashboardController.ChartData attendance() {
         return groupedStatuses("SELECT UPPER(status), COUNT(*) FROM attendance GROUP BY UPPER(status)", List.of("PRESENT", "ABSENT"));
     }
@@ -41,7 +55,7 @@ public class DashboardService {
 
     public DashboardController.ChartData employees() {
         List<String> labels = jdbc.query("SELECT unit_name FROM units ORDER BY id", (result, row) -> result.getString(1));
-        List<Number> values = jdbc.query("SELECT u.unit_name, COUNT(e.id) FROM units u LEFT JOIN employees e ON e.unit_id = u.id GROUP BY u.id, u.unit_name ORDER BY u.id",
+        List<Number> values = jdbc.query("SELECT u.unit_name, COUNT(e.employee_number) FROM units u LEFT JOIN employees e ON e.unit_id = u.id GROUP BY u.id, u.unit_name ORDER BY u.id",
                 (result, row) -> result.getInt(2));
         return chart(labels, values);
     }

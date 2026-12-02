@@ -129,7 +129,7 @@ function UsersRolesManagement() {
       username: employee.employeeId,
       email: employee.email || "",
       role: newUserRole,
-      employeeId: employee.id,
+      employeeId: employee.employeeId,
     });
     setAddUserOpen(false);
     setEmployeeNumber("");

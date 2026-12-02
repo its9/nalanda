@@ -23,7 +23,7 @@ public class UsersService {
             SELECT u.id, u.username, u.email, COALESCE(e.employee_name, u.username) AS name,
                    COALESCE(r.role_name, 'VIEWER') AS role, u.status
             FROM users u
-            LEFT JOIN employees e ON e.id = u.employee_id
+            LEFT JOIN employees e ON e.employee_number = u.employee_id
             LEFT JOIN user_roles ur ON ur.user_id = u.id
             LEFT JOIN roles r ON r.id = ur.role_id
             ORDER BY u.id
@@ -55,7 +55,7 @@ public class UsersService {
     }
 
     public UserResponse create(UserRequest request) {
-        Long employeeId = employeeId(request);
+        String employeeId = employeeId(request);
         Long roleId = roleId(request.role());
         jdbc.update("INSERT INTO users (username, password, employee_id, email, status) VALUES (?, ?, ?, ?, 'ACTIVE')",
             request.username(), java.util.UUID.randomUUID().toString(), employeeId, request.email());
@@ -101,10 +101,10 @@ public class UsersService {
         return new UserResponse(user.id(), user.username(), user.email(), user.name(), user.role(), active);
     }
 
-    private Long employeeId(UserRequest request) {
+    private String employeeId(UserRequest request) {
         if (request.employeeId() != null) return request.employeeId();
-        return jdbc.query("SELECT id FROM employees WHERE LOWER(employee_name) = LOWER(?) OR LOWER(email) = LOWER(?) LIMIT 1",
-            (result, row) -> result.getLong("id"), request.name(), request.email()).stream().findFirst().orElse(null);
+        return jdbc.query("SELECT employee_number FROM employees WHERE LOWER(employee_name) = LOWER(?) OR LOWER(bel_email) = LOWER(?) LIMIT 1",
+            (result, row) -> result.getString("employee_number"), request.name(), request.email()).stream().findFirst().orElse(null);
     }
 
     private Long roleId(String role) {

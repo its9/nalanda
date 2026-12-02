@@ -38,9 +38,9 @@ public class EmployeesController {
         return service.list(department, unit);
     }
 
-    @GetMapping("/{id}")
-    public EmployeeResponse get(@PathVariable Long id) {
-        return service.get(id);
+    @GetMapping("/{employeeId}")
+    public EmployeeResponse get(@PathVariable String employeeId) {
+        return service.get(employeeId);
     }
 
     @PostMapping
@@ -48,14 +48,14 @@ public class EmployeesController {
         return ResponseEntity.status(201).body(service.create(request));
     }
 
-    @PutMapping("/{id}")
-    public EmployeeResponse update(@PathVariable Long id, @Valid @RequestBody EmployeeRequest request) {
-        return service.update(id, request);
+    @PutMapping("/{employeeId}")
+    public EmployeeResponse update(@PathVariable String employeeId, @Valid @RequestBody EmployeeRequest request) {
+        return service.update(employeeId, request);
     }
 
-    @DeleteMapping("/{id}")
-    public ResponseEntity<Void> delete(@PathVariable Long id) {
-        service.delete(id);
+    @DeleteMapping("/{employeeId}")
+    public ResponseEntity<Void> delete(@PathVariable String employeeId) {
+        service.delete(employeeId);
         return ResponseEntity.noContent().build();
     }
 
@@ -70,29 +70,29 @@ public class EmployeesController {
         return service.options();
     }
 
-    @GetMapping("/{id}/programs")
-    public EmployeeListResponse programs(@PathVariable Long id) {
-        return service.programs(id);
+    @GetMapping("/{employeeId}/programs")
+    public EmployeeListResponse programs(@PathVariable String employeeId) {
+        return service.programs(employeeId);
     }
 
-    @GetMapping("/{id}/nominations")
-    public EmployeeListResponse nominations(@PathVariable Long id) {
-        return service.nominations(id);
+    @GetMapping("/{employeeId}/nominations")
+    public EmployeeListResponse nominations(@PathVariable String employeeId) {
+        return service.nominations(employeeId);
     }
 
-    @GetMapping("/{id}/attendance")
-    public AttendanceListResponse attendance(@PathVariable Long id) {
-        return service.attendanceRecords(id);
+    @GetMapping("/{employeeId}/attendance")
+    public AttendanceListResponse attendance(@PathVariable String employeeId) {
+        return service.attendanceRecords(employeeId);
     }
 
-    @GetMapping("/{id}/certificates")
-    public EmployeeListResponse certificates(@PathVariable Long id) {
-        return service.certificates(id);
+    @GetMapping("/{employeeId}/certificates")
+    public EmployeeListResponse certificates(@PathVariable String employeeId) {
+        return service.certificates(employeeId);
     }
 
-    @GetMapping("/{id}/training-history")
-    public EmployeeListResponse trainingHistory(@PathVariable Long id) {
-        return service.trainingHistory(id);
+    @GetMapping("/{employeeId}/training-history")
+    public AttendanceListResponse trainingHistory(@PathVariable String employeeId) {
+        return service.trainingHistory(employeeId);
     }
 
     @PostMapping("/import")

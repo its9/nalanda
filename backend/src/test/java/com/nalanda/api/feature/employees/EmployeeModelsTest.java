@@ -2,6 +2,7 @@ package com.nalanda.api.feature.employees;
 
 
 /* Focused tests for the employees behavior and validation. */
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -65,12 +66,22 @@ class EmployeeModelsTest {
     }
 
     @Test
+    void normalizesDesignationToUppercase() {
+        EmployeeRequest request = new EmployeeRequest("123", "Employee", null, "Quality", "Quality Wing",
+                "employee@bel.co.in", null, "0123456789", "1234", "agm", null, "ACTIVE");
+
+        assertEquals("AGM", request.designation());
+    }
+
+    @Test
     void serializesBelEmailThroughLegacyEmailProperty() throws Exception {
-        EmployeeResponse response = new EmployeeResponse(1L, "00123", "Employee", "Quality Wing", "Quality", "Quality Wing",
+        EmployeeResponse response = new EmployeeResponse("123", "Employee", "Quality Wing", "Quality", "Quality Wing",
                 "employee@bel.co.in", "personal@example.com", "0123456789", "1234", null, null, "ACTIVE");
 
         String json = new ObjectMapper().writeValueAsString(response);
 
+        assertTrue(json.contains("\"employeeId\":\"123\""));
+        assertFalse(json.contains("\"id\""));
         assertTrue(json.contains("\"email\":\"employee@bel.co.in\""));
         assertTrue(json.contains("\"belEmail\":\"employee@bel.co.in\""));
         assertTrue(json.contains("\"personalEmail\":\"personal@example.com\""));

@@ -5,6 +5,8 @@ import { getDashboardData, getServerTime, getSettings } from './api/dashboardApi
 import EmployeeManagement from './components/EmployeeManagement'
 import AttendanceManagement from './components/AttendanceManagement'
 import DocumentManagement from './components/DocumentManagement'
+import DesignationEmployeesPage from './components/DesignationEmployeesPage'
+import DepartmentsManagement from './components/DepartmentsManagement'
 import FeedbackManagement from './components/FeedbackManagement'
 import Header from './components/Header'
 import ProgramsManagement from './components/ProgramsManagement'
@@ -13,7 +15,7 @@ import ResourceView from './components/ResourceView'
 import Sidebar from './components/Sidebar'
 import StatCard from './components/StatCard'
 import UsersRolesManagement from './components/UsersRolesManagement'
-function App() {
+function MainApp() {
   const [serverTime, setServerTime] = useState(null)
   const [localDate, setLocalDate] = useState(() => new Date())
   const [activeView, setActiveView] = useState(() => {
@@ -26,6 +28,7 @@ function App() {
   const [dashboard, setDashboard] = useState(null)
   const [apiState, setApiState] = useState('loading')
   const [searchQuery, setSearchQuery] = useState('')
+  const [programStatusFilter, setProgramStatusFilter] = useState('')
   const [sidebarPinned, setSidebarPinned] = useState(false)
   const [sidebarHovered, setSidebarHovered] = useState(false)
   const [isMobile, setIsMobile] = useState(() => window.matchMedia('(max-width: 760px)').matches)
@@ -42,7 +45,18 @@ function App() {
   }
 
   function handleNavigate(view) {
+    if (view === 'Programs') {
+      setProgramStatusFilter('')
+    }
     navigateTo(view)
+    if (isMobile) {
+      setSidebarPinned(false)
+    }
+  }
+
+  function showProgramsByStatus(status) {
+    setProgramStatusFilter(status)
+    navigateTo('Programs')
     if (isMobile) {
       setSidebarPinned(false)
     }
@@ -104,6 +118,11 @@ function App() {
   }, [branding.logo])
 
   const summary = dashboard?.summary
+  const countDashboardPrograms = (...statuses) => {
+    if (!dashboard?.programs) return '-'
+    const matchingStatuses = new Set(statuses)
+    return dashboard.programs.filter((program) => matchingStatuses.has(String(program.status || '').toUpperCase())).length
+  }
   const liveStats = [
     { label: 'Total Programs', value: summary?.totalPrograms ?? '-', change: summary ? 'Database' : 'No data', tone: 'blue' },
     { label: 'Attendance', value: summary ? `${summary.averageAttendance}%` : '-', change: summary ? 'Database' : 'No data', tone: 'green' },
@@ -112,10 +131,10 @@ function App() {
   ]
 
   const liveMiniStats = [
-    { label: 'Ongoing Programs', value: dashboard?.programsChart?.values?.[1] ?? '-', tone: 'primary' },
-    { label: 'Upcoming Programs', value: dashboard?.programsChart?.values?.[2] ?? '-', tone: 'gold' },
-    { label: 'Completed Programs', value: dashboard?.programsChart?.values?.[0] ?? '-', tone: 'green' },
-    { label: 'Cancelled Programs', value: dashboard?.programsChart?.values?.[3] ?? '-', tone: 'red' },
+    { label: 'Ongoing Programs', value: countDashboardPrograms('ONGOING'), tone: 'primary', status: 'ONGOING' },
+    { label: 'Upcoming Programs', value: countDashboardPrograms('PLANNED', 'SCHEDULED'), tone: 'gold', status: 'UPCOMING' },
+    { label: 'Completed Programs', value: countDashboardPrograms('COMPLETED'), tone: 'green', status: 'COMPLETED' },
+    { label: 'Cancelled Programs', value: countDashboardPrograms('CANCELLED'), tone: 'red', status: 'CANCELLED' },
     { label: 'Active Faculty', value: dashboard?.faculty?.values?.reduce((total, value) => total + value, 0) ?? '-', tone: 'purple' },
   ]
 
@@ -125,6 +144,11 @@ function App() {
         meta: `${program.status} | ${program.unit}`,
       }))
     : []
+  const employeeDistribution = (dashboard?.employees?.labels || []).map((unit, index) => ({
+    unit,
+    total: Number(dashboard?.employees?.values?.[index] || 0),
+  }))
+  const maximumUnitEmployees = Math.max(0, ...employeeDistribution.map(({ total }) => total))
 
   return (
     <div className="app-shell">
@@ -132,12 +156,14 @@ function App() {
       <Sidebar activeItem={activeView} onNavigate={handleNavigate} expanded={sidebarPinned || (!isMobile && sidebarHovered)} pinned={sidebarPinned} onTogglePin={() => setSidebarPinned((open) => !open)} onMouseEnter={() => { if (!isMobile) setSidebarHovered(true) }} onMouseLeave={() => setSidebarHovered(false)} />
 
       <main className="main-panel">
-        <Header onSearch={handleSearch} programs={dashboard?.programs || []} organizationName={branding.organizationName} wing={branding.wing} logo={branding.logo} menuOpen={sidebarPinned} onMenuToggle={() => setSidebarPinned((open) => !open)} />
+        <Header onSearch={handleSearch} onNavigate={handleNavigate} programs={dashboard?.programs || []} organizationName={branding.organizationName} wing={branding.wing} logo={branding.logo} menuOpen={sidebarPinned} onMenuToggle={() => setSidebarPinned((open) => !open)} />
 
         {activeView === 'Employees' ? (
           <EmployeeManagement onApiState={setApiState} searchQuery={searchQuery} />
+        ) : activeView === 'Departments' ? (
+          <DepartmentsManagement onApiState={setApiState} />
         ) : activeView === 'Programs' ? (
-          <ProgramsManagement onApiState={setApiState} />
+          <ProgramsManagement onApiState={setApiState} initialStatus={programStatusFilter} />
         ) : activeView === 'Documents' ? (
           <DocumentManagement />
         ) : activeView === 'Feedback' ? (
@@ -148,6 +174,19 @@ function App() {
           <ProgramSettingsPage />
         ) : activeView === 'Users & Roles' ? (
           <UsersRolesManagement />
+        ) : activeView === 'Certification' ? (
+          <section className="resource-page">
+            <div className="page-heading">
+              <div>
+                <div className="section-kicker">🏅</div>
+                <h2>Certification</h2>
+                <p>Certification records and management</p>
+              </div>
+            </div>
+            <div className="panel resource-table-panel">
+              <p className="empty-table">The Certification module is not available yet.</p>
+            </div>
+          </section>
         ) : resourceViews.includes(activeView) ? (
           <ResourceView resource={activeView} onApiState={setApiState} />
         ) : (
@@ -171,15 +210,26 @@ function App() {
         </section>
 
         <section className="mini-grid">
-          {liveMiniStats.map((item) => (
-            <div key={item.label} className={`mini-card ${item.tone}`}>
-              <div className="mini-icon" aria-hidden="true">{item.label.charAt(0)}</div>
-              <div className="mini-copy">
-                <span>{item.label}</span>
-                <strong>{item.value}</strong>
-              </div>
-            </div>
-          ))}
+          {liveMiniStats.map((item) => {
+            const Card = item.status ? 'button' : 'div'
+            return (
+              <Card
+                key={item.label}
+                className={`mini-card ${item.tone}${item.status ? ' mini-card-button' : ''}`}
+                {...(item.status ? {
+                  type: 'button',
+                  'aria-label': `Show ${item.label.toLowerCase()}`,
+                  onClick: () => showProgramsByStatus(item.status),
+                } : {})}
+              >
+                <div className="mini-icon" aria-hidden="true">{item.label.charAt(0)}</div>
+                <div className="mini-copy">
+                  <span>{item.label}</span>
+                  <strong>{item.value}</strong>
+                </div>
+              </Card>
+            )
+          })}
         </section>
 
         <section className="chart-grid">
@@ -196,7 +246,18 @@ function App() {
               </div>
               <ul className="legend">
                 {(dashboard?.programsChart?.labels || []).map((label, index) => (
-                  <li key={label}><span className={`legend-dot ${['blue', 'teal', 'gold', 'red'][index]}`} /> {label} <strong>{dashboard.programsChart.values[index]}</strong></li>
+                  <li key={label}>
+                    <button
+                      type="button"
+                      className="legend-filter"
+                      aria-label={`Show ${label.toLowerCase()} programs`}
+                      onClick={() => showProgramsByStatus(['PLANNED', 'SCHEDULED', 'UPCOMING'].includes(String(label).toUpperCase()) ? 'UPCOMING' : String(label).toUpperCase())}
+                    >
+                      <span className={`legend-dot ${['blue', 'teal', 'gold', 'red'][index]}`} />
+                      {label}
+                      <strong>{dashboard.programsChart.values[index]}</strong>
+                    </button>
+                  </li>
                 ))}
               </ul>
             </div>
@@ -226,14 +287,18 @@ function App() {
 
           <div className="panel distribution-panel">
             <div className="panel-title">
-              <span className="panel-label">Employee Distribution by Department</span>
+              <span className="panel-label">Employee Distribution by Unit</span>
             </div>
             <div className="bar-chart">
-              {(dashboard?.employees?.labels || []).map((label, index) => <div key={label} className="bar-group"><span className={`bar ${['blue', 'green', 'gold'][index] || 'gray'}`} style={{ height: `${Math.max(0, Number(dashboard.employees.values[index] || 0))}%` }} /><label>{label}</label></div>)}
-              <div className="bar-group"><span className="bar purple" style={{ height: '34%' }} /><label>HR</label></div>
-              <div className="bar-group"><span className="bar red" style={{ height: '62%' }} /><label>IT</label></div>
-              <div className="bar-group"><span className="bar gray" style={{ height: '24%' }} /><label>Safety</label></div>
-              <div className="bar-group"><span className="bar pale" style={{ height: '18%' }} /><label>Others</label></div>
+              {employeeDistribution.length ? employeeDistribution.map(({ unit, total }, index) => (
+                <div key={`${unit}-${index}`} className="bar-group" title={`${unit}: ${total} employees`}>
+                  <span
+                    className={`bar ${['blue', 'green', 'gold', 'purple', 'red', 'gray'][index % 6]}`}
+                    style={{ height: `${maximumUnitEmployees ? (total / maximumUnitEmployees) * 100 : 0}%` }}
+                  />
+                  <label>{unit}<strong>{total}</strong></label>
+                </div>
+              )) : <div className="empty-chart">No unit distribution data available.</div>}
             </div>
           </div>
         </section>
@@ -241,17 +306,18 @@ function App() {
         <section className="bottom-grid">
           <div className="panel topic-panel">
             <div className="panel-title">
-              <span className="panel-label">Top Training Topics</span>
+              <span className="panel-label">Certification</span>
             </div>
-            <ul className="topic-list">
-              {(dashboard?.trainingTopics || []).map((item) => (
-                <li key={item.name}>
-                  <span>{item.name}</span>
-                  <div className="topic-progress"><i style={{ width: `${item.value}%` }} className={item.color} /></div>
-                  <strong>{item.value}</strong>
-                </li>
-              ))}
-            </ul>
+            {dashboard?.certifications?.length ? (
+              <ul className="topic-list certification-list">
+                {dashboard.certifications.map(({ programName, peopleCount }) => (
+                  <li key={programName}>
+                    <span>{programName}</span>
+                    <strong>{peopleCount} {peopleCount === 1 ? 'person' : 'people'}</strong>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="empty-chart">No certification programs available.</p>}
           </div>
 
           <div className="panel hall-panel">
@@ -334,6 +400,13 @@ function App() {
       </main>
     </div>
   )
+}
+
+function App() {
+  const designation = new URLSearchParams(window.location.search).get('designation')
+  return designation === null
+    ? <MainApp />
+    : <DesignationEmployeesPage designation={designation} />
 }
 
 export default App

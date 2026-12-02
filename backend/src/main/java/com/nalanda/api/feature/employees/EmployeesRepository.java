@@ -11,8 +11,6 @@ import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.support.GeneratedKeyHolder;
-import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Repository;
 
 import com.nalanda.api.common.ResourceNotFoundException;
@@ -24,6 +22,17 @@ public class EmployeesRepository {
 
     public EmployeesRepository(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
+        ensureJoiningDateColumn();
+    }
+
+    private void ensureJoiningDateColumn() {
+        Integer columns = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM information_schema.columns
+                WHERE table_schema = DATABASE() AND table_name = 'employees' AND column_name = 'joining_date'
+                """, Integer.class);
+        if (columns != null && columns == 0) {
+            jdbc.execute("ALTER TABLE employees ADD COLUMN joining_date DATE NULL");
+        }
     }
 
     public List<EmployeeResponse> list(String department, String unit) {
@@ -40,12 +49,42 @@ public class EmployeesRepository {
             args.add(unit);
             args.add(unit);
         }
-        sql.append(" ORDER BY e.id");
+        sql.append(" ORDER BY e.employee_number");
         return jdbc.query(sql.toString(), this::map, args.toArray());
     }
 
-    public Optional<EmployeeResponse> findById(Long id) {
-        return jdbc.query(selectSql() + " WHERE e.id = ?", this::map, id).stream().findFirst();
+    public Optional<EmployeeResponse> findByEmployeeId(String employeeId) {
+        return jdbc.query(selectSql() + " WHERE e.employee_number = ?",
+                this::map, employeeId).stream().findFirst();
+    }
+
+    public boolean existsByEmployeeId(String employeeId) {
+        Integer count = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM employees WHERE employee_number = ?",
+                Integer.class, employeeId);
+        return count != null && count > 0;
+    }
+
+    public boolean existsByEmployeeIdAndEmployeeIdNot(String employeeId, String excludedEmployeeId) {
+        Integer count = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM employees WHERE employee_number = ? AND employee_number <> ?",
+                Integer.class, employeeId, excludedEmployeeId);
+        return count != null && count > 0;
+    }
+
+    public Optional<EmployeeEmailOwner> findBelEmailOwner(String belEmail, String excludedEmployeeId) {
+        StringBuilder sql = new StringBuilder(
+                "SELECT employee_name, employee_number FROM employees WHERE LOWER(bel_email) = LOWER(?)");
+        List<Object> args = new ArrayList<>();
+        args.add(belEmail);
+        if (excludedEmployeeId != null) {
+            sql.append(" AND employee_number <> ?");
+            args.add(excludedEmployeeId);
+        }
+        sql.append(" ORDER BY employee_number LIMIT 1");
+        return jdbc.query(sql.toString(), (result, row) -> new EmployeeEmailOwner(
+                result.getString("employee_name"), result.getString("employee_number")), args.toArray())
+                .stream().findFirst();
     }
 
     public List<EmployeeResponse> search(String name, String employeeId) {
@@ -56,10 +95,10 @@ public class EmployeesRepository {
             args.add("%" + name + "%");
         }
         if (employeeId != null && !employeeId.isBlank()) {
-            sql.append(" AND LOWER(e.employee_number) = LOWER(?)");
+            sql.append(" AND e.employee_number = ?");
             args.add(employeeId);
         }
-        sql.append(" ORDER BY e.id");
+        sql.append(" ORDER BY e.employee_number");
         return jdbc.query(sql.toString(), this::map, args.toArray());
     }
 
@@ -77,14 +116,11 @@ public class EmployeesRepository {
     }
 
     public EmployeeResponse create(EmployeeRequest request) {
-        Long departmentId = findDepartmentId(request.department());
         Long unitId = findUnitId(request.unit());
-        validateUnit(departmentId, unitId);
-        KeyHolder keyHolder = new GeneratedKeyHolder();
+        Long departmentId = findDepartmentId(request.department(), unitId);
         jdbc.update(connection -> {
             PreparedStatement statement = connection.prepareStatement(
-                    "INSERT INTO employees (employee_number, employee_name, sbu, unit_id, department_id, designation, bel_email, personal_email, email, phone, internal_phone_number, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    new String[] { "id" });
+                    "INSERT INTO employees (employee_number, employee_name, sbu, unit_id, department_id, designation, bel_email, personal_email, email, phone, internal_phone_number, joining_date, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
             statement.setString(1, request.employeeId());
             statement.setString(2, request.name());
             statement.setString(3, request.sbu());
@@ -96,31 +132,32 @@ public class EmployeesRepository {
             statement.setString(9, request.belEmail());
             statement.setString(10, request.phone());
             statement.setString(11, request.internalPhone());
-            statement.setString(12, request.status() == null ? "ACTIVE" : request.status());
+            statement.setDate(12, request.joiningDate() == null ? null : java.sql.Date.valueOf(request.joiningDate()));
+            statement.setString(13, request.status() == null ? "ACTIVE" : request.status());
             return statement;
-        }, keyHolder);
-        return findById(keyHolder.getKey().longValue()).orElseThrow();
+        });
+        return findByEmployeeId(request.employeeId()).orElseThrow();
     }
 
-    public EmployeeResponse update(Long id, EmployeeRequest request) {
-        findById(id).orElseThrow();
-        Long departmentId = findDepartmentId(request.department());
+    public EmployeeResponse update(String currentEmployeeId, EmployeeRequest request) {
+        findByEmployeeId(currentEmployeeId).orElseThrow();
         Long unitId = findUnitId(request.unit());
-        validateUnit(departmentId, unitId);
-        jdbc.update("UPDATE employees SET employee_number = ?, employee_name = ?, sbu = ?, unit_id = ?, department_id = ?, designation = ?, bel_email = ?, personal_email = ?, email = ?, phone = ?, internal_phone_number = ?, status = ? WHERE id = ?",
+        Long departmentId = findDepartmentId(request.department(), unitId);
+        jdbc.update("UPDATE employees SET employee_number = ?, employee_name = ?, sbu = ?, unit_id = ?, department_id = ?, designation = ?, bel_email = ?, personal_email = ?, email = ?, phone = ?, internal_phone_number = ?, joining_date = ?, status = ? WHERE employee_number = ?",
             request.employeeId(), request.name(), request.sbu(), unitId, departmentId,
             request.designation(), request.belEmail(), request.personalEmail(), request.belEmail(),
             request.phone(), request.internalPhone(),
-            request.status() == null ? "ACTIVE" : request.status(), id);
-        return findById(id).orElseThrow();
+            request.joiningDate() == null ? null : java.sql.Date.valueOf(request.joiningDate()),
+            request.status() == null ? "ACTIVE" : request.status(), currentEmployeeId);
+        return findByEmployeeId(request.employeeId()).orElseThrow();
     }
 
-    public int delete(Long id) {
-        jdbc.update("DELETE FROM test_results WHERE employee_id = ?", id);
-        jdbc.update("DELETE FROM feedback WHERE employee_id = ?", id);
-        jdbc.update("DELETE FROM attendance WHERE employee_id = ?", id);
-        jdbc.update("DELETE FROM nominations WHERE employee_id = ?", id);
-        return jdbc.update("DELETE FROM employees WHERE id = ?", id);
+    public int delete(String employeeId) {
+        jdbc.update("DELETE FROM test_results WHERE employee_id = ?", employeeId);
+        jdbc.update("DELETE FROM feedback WHERE employee_id = ?", employeeId);
+        jdbc.update("DELETE FROM attendance WHERE employee_id = ?", employeeId);
+        jdbc.update("DELETE FROM nominations WHERE employee_id = ?", employeeId);
+        return jdbc.update("DELETE FROM employees WHERE employee_number = ?", employeeId);
     }
 
     public byte[] export() {
@@ -131,10 +168,14 @@ public class EmployeesRepository {
         return csv.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
     }
 
-    private Long findDepartmentId(String value) {
-        return jdbc.query("SELECT id FROM departments WHERE LOWER(dept_code) = LOWER(?) OR LOWER(dept_name) = LOWER(?) LIMIT 1",
-            (result, row) -> result.getLong("id"), value, value).stream().findFirst()
-            .orElseThrow(() -> new ResourceNotFoundException("Department not found: " + value));
+    private Long findDepartmentId(String value, Long unitId) {
+        return jdbc.query("SELECT id FROM departments WHERE unit_id = ? "
+                        + "AND (LOWER(dept_code) = LOWER(?) OR LOWER(dept_name) = LOWER(?)) "
+                        + "ORDER BY CASE WHEN LOWER(dept_name) = LOWER(?) THEN 0 ELSE 1 END LIMIT 1",
+                (result, row) -> result.getLong("id"), unitId, value, value, value)
+                .stream().findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Department " + value
+                        + " does not exist in the selected Unit. Ask an admin to add it."));
     }
 
     private Long findUnitId(String value) {
@@ -143,26 +184,18 @@ public class EmployeesRepository {
             .orElseThrow(() -> new ResourceNotFoundException("Unit not found: " + value));
     }
 
-    private void validateUnit(Long departmentId, Long unitId) {
-        Integer matches = jdbc.queryForObject(
-            "SELECT COUNT(*) FROM departments WHERE id = ? AND unit_id = ?",
-            Integer.class, departmentId, unitId);
-        if (matches == null || matches == 0) {
-            throw new ResourceNotFoundException("Unit does not belong to department");
-        }
-    }
-
     private String selectSql() {
-        return "SELECT e.id, e.employee_number AS employee_code, e.employee_name AS name, e.sbu, e.bel_email, e.personal_email, e.phone, e.internal_phone_number, e.designation, e.status, d.dept_code, d.dept_name, u.unit_code, u.unit_name FROM employees e JOIN departments d ON d.id = e.department_id JOIN units u ON u.id = e.unit_id";
+        return "SELECT e.employee_number AS employee_code, e.employee_name AS name, e.sbu, e.bel_email, e.personal_email, e.phone, e.internal_phone_number, e.designation, e.joining_date, e.status, d.dept_code, d.dept_name, u.unit_code, u.unit_name FROM employees e JOIN departments d ON d.id = e.department_id JOIN units u ON u.id = e.unit_id";
     }
 
     private EmployeeResponse map(ResultSet result, int rowNumber) throws java.sql.SQLException {
-        return new EmployeeResponse(result.getLong("id"), result.getString("employee_code"), result.getString("name"),
+        java.sql.Date joiningDate = result.getDate("joining_date");
+        return new EmployeeResponse(result.getString("employee_code"), result.getString("name"),
                 result.getString("sbu"),
                 result.getString("dept_name"), result.getString("unit_name"),
                 result.getString("bel_email"), result.getString("personal_email"),
                 result.getString("phone"), result.getString("internal_phone_number"), result.getString("designation"),
-            null, result.getString("status"));
+            joiningDate == null ? null : joiningDate.toLocalDate(), result.getString("status"));
     }
 
     private String row(String... values) {

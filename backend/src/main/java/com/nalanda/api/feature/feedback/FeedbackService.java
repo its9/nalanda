@@ -39,7 +39,7 @@ public class FeedbackService {
             throw new IllegalArgumentException("Feedback request is required");
         }
         Long programId = parseLong(request.programId());
-        Long employeeId = parseLong(request.employeeId());
+        String employeeId = requiredEmployeeId(request.employeeId());
         LocalDate feedbackDate = request.feedbackDate() == null ? LocalDate.now() : request.feedbackDate();
         Integer rating = request.rating() == null ? Math.toIntExact(Math.round(avg(request.contentRating(), request.facultyRating(), request.facilityRating()))) : clampRating(request.rating());
 
@@ -53,7 +53,7 @@ public class FeedbackService {
                     "INSERT INTO feedback (program_id, employee_id, rating, comments, feedback_date) VALUES (?, ?, ?, ?, ?)",
                     new String[] { "id" });
             statement.setLong(1, programId);
-            statement.setLong(2, employeeId);
+            statement.setString(2, employeeId);
             statement.setInt(3, rating);
             statement.setString(4, request.comments());
             statement.setDate(5, java.sql.Date.valueOf(feedbackDate));
@@ -70,7 +70,7 @@ public class FeedbackService {
     public FeedbackResponse update(Long id, FeedbackRequest request) {
         get(id);
         Long programId = parseLong(request.programId());
-        Long employeeId = parseLong(request.employeeId());
+        String employeeId = requiredEmployeeId(request.employeeId());
         Integer rating = request.rating() == null ? Math.toIntExact(Math.round(avg(request.contentRating(), request.facultyRating(), request.facilityRating()))) : clampRating(request.rating());
 
         if (hasFeedbackForEmployeeProgram(programId, employeeId, id)) {
@@ -114,7 +114,7 @@ public class FeedbackService {
                 "f.rating AS content_rating, f.rating AS faculty_rating, f.rating AS facility_rating, f.rating AS overall_rating " +
                 "FROM feedback f " +
                 "JOIN programs p ON p.id = f.program_id " +
-                "JOIN employees e ON e.id = f.employee_id " +
+                "JOIN employees e ON e.employee_number = f.employee_id " +
                 "JOIN departments d ON d.id = e.department_id " +
                 "JOIN program_types pt ON pt.id = p.program_type_id";
     }
@@ -142,7 +142,7 @@ public class FeedbackService {
                 round(overall));
     }
 
-    private boolean hasFeedbackForEmployeeProgram(Long programId, Long employeeId, Long excludeId) {
+    private boolean hasFeedbackForEmployeeProgram(Long programId, String employeeId, Long excludeId) {
         if (excludeId == null) {
             Integer count = jdbc.queryForObject(
                     "SELECT COUNT(*) FROM feedback WHERE program_id = ? AND employee_id = ?",
@@ -161,9 +161,16 @@ public class FeedbackService {
         return count != null && count > 0;
     }
 
+    private String requiredEmployeeId(String value) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException("Employee ID is required");
+        }
+        return value.trim();
+    }
+
     private Long parseLong(String value) {
         if (value == null || value.isBlank()) {
-            throw new IllegalArgumentException("Program or employee id is required");
+            throw new IllegalArgumentException("Program ID is required");
         }
         try {
             return Long.parseLong(value.trim());

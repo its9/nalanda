@@ -11,6 +11,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.time.LocalDate;
 
@@ -19,7 +20,7 @@ record EmployeeRequest(
         @Size(max = 20, message = "Employee ID cannot exceed 20 digits") String employeeId,
         @NotBlank String name,
         String sbu,
-        @NotBlank String department,
+        @NotBlank @Size(max = 100, message = "Department cannot exceed 100 characters") String department,
         @NotBlank String unit,
         @JsonAlias("email")
         @NotBlank @Email @Pattern(regexp = "(?i)^[^@\\s]+@bel\\.co\\.in$", message = "BEL email must end with @bel.co.in")
@@ -30,10 +31,12 @@ record EmployeeRequest(
         String designation,
         LocalDate joiningDate,
         String status) {
+    EmployeeRequest {
+        designation = designation == null ? null : designation.trim().toUpperCase(Locale.ROOT);
+    }
 }
 
 record EmployeeResponse(
-        Long id,
         String employeeId,
         String name,
         String sbu,
@@ -54,6 +57,9 @@ record EmployeeResponse(
 }
 
 record EmployeeImportResponse(int imported, String message) {
+}
+
+record EmployeeEmailOwner(String name, String employeeId) {
 }
 
 record EmployeeOption(String code, String name) {

@@ -1,7 +1,6 @@
 -- Creates the employees table and documents its stored relationships.
 CREATE TABLE employees (
-    id BIGINT AUTO_INCREMENT PRIMARY KEY,
-    employee_number VARCHAR(20) NOT NULL UNIQUE,
+    employee_number BIGINT UNSIGNED NOT NULL PRIMARY KEY,
     employee_name VARCHAR(100) NOT NULL,
     unit_id BIGINT NOT NULL,
     department_id BIGINT NOT NULL,

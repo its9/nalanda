@@ -1,9 +1,34 @@
 // Shared header for organization branding, search, notifications, and mobile navigation.
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
-function Header({ onSearch, programs = [], organizationName = 'Bharat Electronics Limited (BEL)', wing = 'Quality Wing', logo = '', menuOpen = false, onMenuToggle }) {
+function Header({ onSearch, onNavigate, programs = [], organizationName = 'Bharat Electronics Limited (BEL)', wing = 'Quality Wing', logo = '', menuOpen = false, onMenuToggle }) {
   const [query, setQuery] = useState('')
   const [notificationsOpen, setNotificationsOpen] = useState(false)
+  const [adminMenuOpen, setAdminMenuOpen] = useState(false)
+  const adminMenuRef = useRef(null)
+
+  useEffect(() => {
+    if (!adminMenuOpen) return undefined
+
+    function closeOnOutsideClick(event) {
+      if (!adminMenuRef.current?.contains(event.target)) {
+        setAdminMenuOpen(false)
+      }
+    }
+
+    function closeOnEscape(event) {
+      if (event.key === 'Escape') {
+        setAdminMenuOpen(false)
+      }
+    }
+
+    document.addEventListener('pointerdown', closeOnOutsideClick)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [adminMenuOpen])
 
   function submitSearch(event) {
     event.preventDefault()
@@ -41,10 +66,43 @@ function Header({ onSearch, programs = [], organizationName = 'Bharat Electronic
         </form>
         <button type="button" className="notification-btn" onClick={() => setNotificationsOpen((open) => !open)} aria-label="Notifications">◔</button>
         {notificationsOpen && <div className="notification-popover"><strong>Upcoming Programs</strong>{upcomingPrograms.length ? upcomingPrograms.map((program) => <div className="notification-item" key={program.id || program.code}><b>{program.name}</b><small>{program.startDate} · {program.status}</small></div>) : <span>No upcoming programs</span>}</div>}
-        <div className="user-pill">
-          <span className="user-avatar">A</span>
-          <span>Admin</span>
-          <small>{wing}</small>
+        <div className="admin-menu" ref={adminMenuRef}>
+          <button
+            type="button"
+            className="user-pill admin-menu-trigger"
+            aria-haspopup="menu"
+            aria-expanded={adminMenuOpen}
+            onClick={() => setAdminMenuOpen((open) => !open)}
+          >
+            <span className="user-avatar">A</span>
+            <span>Admin</span>
+            <small>{wing}</small>
+            <span className="admin-menu-chevron" aria-hidden="true">▾</span>
+          </button>
+          {adminMenuOpen && (
+            <div className="admin-menu-popover" role="menu">
+              <button
+                type="button"
+                className="admin-menu-item"
+                role="menuitem"
+                onClick={() => {
+                  setAdminMenuOpen(false)
+                  onNavigate?.('Settings')
+                }}
+              >
+                <span aria-hidden="true">⚙</span>
+                Settings
+              </button>
+              <button
+                type="button"
+                className="admin-menu-item"
+                role="menuitem"
+              >
+                <span aria-hidden="true">↪</span>
+                Logout
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </header>

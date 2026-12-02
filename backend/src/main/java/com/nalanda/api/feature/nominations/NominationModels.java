@@ -4,12 +4,15 @@ package com.nalanda.api.feature.nominations;
 /* Request, response, or domain data types used by the nominations feature. */
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 
 import java.util.List;
 
 record NominationRequest(
         @NotNull Long programId,
-        @NotNull Long employeeId,
+        @NotBlank @Pattern(regexp = "[0-9]+", message = "Employee ID must contain digits only")
+        @Size(max = 20) String employeeId,
         @NotBlank String status,
         String remarks) {
 }
@@ -17,7 +20,7 @@ record NominationRequest(
 record NominationResponse(
         Long id,
         Long programId,
-        Long employeeId,
+        String employeeId,
         String status,
         String remarks,
         String employeeNumber,
@@ -27,6 +30,21 @@ record NominationResponse(
 }
 
 record NominationListResponse(List<NominationResponse> items, long total) {
+}
+
+record EligibleNominationEmployeesResponse(
+        List<String> employeeIds,
+        long total,
+        List<NominationEmployeeEligibility> employees) {
+}
+
+record NominationEmployeeEligibility(
+        String employeeId,
+        String employeeName,
+        String unit,
+        String designation,
+        boolean eligible,
+        Integer attendedYear) {
 }
 
 record NominationBulkResponse(int created, String message) {

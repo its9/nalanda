@@ -2,9 +2,11 @@
 const navItems = [
   { name: 'Dashboard', icon: '⌂' },
   { name: 'Employees', icon: '👥' },
+  { name: 'Departments', icon: '▤' },
   { name: 'Programs', icon: '▣' },
   { name: 'Nominations', icon: '📝' },
   { name: 'Attendance', icon: '✓' },
+  { name: 'Certification', icon: '🏅' },
   { name: 'Faculty', icon: '🎓' },
   { name: 'Halls', icon: '🏛' },
   { name: 'Reports', icon: '📊' },
@@ -26,11 +28,6 @@ function Sidebar({ activeItem = 'Dashboard', onNavigate, expanded, onMouseEnter,
           </button>
         ))}
       </nav>
-
-      <button type="button" className={`nav-item sidebar-settings ${activeItem === 'Settings' ? 'active' : ''}`} title="Settings" aria-label="Settings" onClick={() => onNavigate?.('Settings')}>
-        <span className="nav-icon" aria-hidden="true">⚙</span>
-        Settings
-      </button>
     </aside>
   )
 }

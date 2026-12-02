@@ -44,8 +44,13 @@ public class NominationsController {
 
     @GetMapping("/history/previous-attendance")
     public PreviousAttendanceResponse previousAttendance(@RequestParam Long programId,
-                                                         @RequestParam Long employeeId) {
+                                                         @RequestParam String employeeId) {
         return service.previousAttendance(programId, employeeId);
+    }
+
+    @GetMapping("/eligible-employees")
+    public EligibleNominationEmployeesResponse eligibleEmployees(@RequestParam Long programId) {
+        return service.eligibleEmployees(programId);
     }
 
     @PostMapping

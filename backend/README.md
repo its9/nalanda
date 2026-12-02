@@ -26,10 +26,17 @@ Employee records have separate BEL and personal email fields. Run `26_employee_e
 
 Employee records also have an optional SBU field, selected from the active Unit options. Run `27_employee_sbu.sql` once on an existing database before restarting the API.
 
+Employee numbers are stored as `BIGINT UNSIGNED` and are the employees table's primary key. Numeric storage does not preserve leading zeros. For an existing database, back it up and apply `29_employee_number_primary_key.sql` once before deploying this version. The migration converts employee references in users, nominations, attendance, feedback, and test results, then removes `employees.id`; deploy the backend and frontend together because employee API paths now use employee numbers. Do not run this migration against a fresh schema.
+
+Programs can optionally restrict nominations to selected employee designations. Apply `30_program_eligible_designations.sql` once to an existing database before deploying this version; leaving the designation list empty keeps all employees eligible.
+
+Cancelled nominations remain in the history and employees can be nominated again for the same program. Apply `31_nominations_allow_cancelled_renomination.sql` once to an existing database before deploying this version; fresh databases receive the updated constraint from `14_nominations.sql`.
+
 To create the schema directly with MySQL:
 
 ```bash
 for file in src/main/resources/db/*.sql; do
+	case "$file" in *29_employee_number_primary_key.sql|*31_nominations_allow_cancelled_renomination.sql) continue ;; esac
 	mysql -u root bel_training_management < "$file"
 done
 ```
@@ -83,19 +90,19 @@ The application follows MVC for REST APIs:
 - `GET /api/dashboard/monthly`
 - `GET /api/dashboard/yearly`
 - `GET /api/employees`
-- `GET /api/employees/{id}`
+- `GET /api/employees/{employeeId}`
 - `POST /api/employees`
-- `PUT /api/employees/{id}`
-- `DELETE /api/employees/{id}`
+- `PUT /api/employees/{employeeId}`
+- `DELETE /api/employees/{employeeId}`
 - `GET /api/employees/search?name=Arun`
 - `GET /api/employees/search?employeeId=EMP1001`
 - `GET /api/employees?department=QUALITY`
 - `GET /api/employees?wing=QUALITY`
-- `GET /api/employees/{id}/programs`
-- `GET /api/employees/{id}/nominations`
-- `GET /api/employees/{id}/attendance`
-- `GET /api/employees/{id}/certificates`
-- `GET /api/employees/{id}/training-history`
+- `GET /api/employees/{employeeId}/programs`
+- `GET /api/employees/{employeeId}/nominations`
+- `GET /api/employees/{employeeId}/attendance`
+- `GET /api/employees/{employeeId}/certificates`
+- `GET /api/employees/{employeeId}/training-history`
 - `POST /api/employees/import`
 - `GET /api/employees/export`
 - `GET /api/employees/template`

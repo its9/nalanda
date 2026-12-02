@@ -20,7 +20,8 @@ record ProgramRequest(
         LocalDate startDate,
         LocalDate endDate,
         Integer programDays,
-        @Positive Integer hoursPerDay) {
+        @Positive Integer hoursPerDay,
+        List<String> eligibleDesignations) {
 }
 
 record ProgramResponse(
@@ -38,7 +39,8 @@ record ProgramResponse(
         Integer programDays,
         Integer hoursPerDay,
         LocalDate startDate,
-        LocalDate endDate) {
+        LocalDate endDate,
+        List<String> eligibleDesignations) {
 }
 
 record ProgramListResponse(List<ProgramResponse> items, long total) {

@@ -7,6 +7,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/dashboard")
 public class DashboardController {
@@ -26,6 +28,11 @@ public class DashboardController {
     @GetMapping("/programs")
     public ChartData programs() {
         return dashboardService.programs();
+    }
+
+    @GetMapping("/certifications")
+    public List<CertificationSummary> certifications() {
+        return dashboardService.certifications();
     }
 
     @GetMapping("/attendance")
@@ -80,6 +87,10 @@ public class DashboardController {
     }
 
     public record ChartData(java.util.List<String> labels, java.util.List<Number> values) {
+
+    }
+
+    public record CertificationSummary(String programName, long peopleCount) {
 
     }
 }

@@ -23,17 +23,21 @@ const resourceLabels = {
 function ResourceView({ resource, onApiState }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
+  const [loadedResource, setLoadedResource] = useState('')
 
   useEffect(() => {
     setData(null)
     setError('')
+    setLoadedResource('')
     getResource(resourceLabels[resource])
       .then((response) => {
         setData(response)
+        setLoadedResource(resource)
         onApiState('connected')
       })
       .catch(() => {
         setError('Unable to load this module from the database.')
+        setLoadedResource(resource)
         onApiState('offline')
       })
   }, [resource, onApiState])
@@ -60,7 +64,11 @@ function ResourceView({ resource, onApiState }) {
   if (resource === 'Backup & Restore') {
     return <BackupResourceView data={data} error={error} onReload={reload} />
   }
+
   if (resource === 'Nominations') {
+    if (loadedResource !== resource) {
+      return <section className="nominations-page"><p className="empty-table" role="status">Loading nominations...</p></section>
+    }
     return <NominationsManagement data={data} error={error} />
   }
   if (resource === 'Faculty') {

@@ -4,23 +4,29 @@ package com.nalanda.api.feature.employees;
 /* Business workflows for the employees feature; coordinates persistence and related services. */
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
 import org.apache.poi.ss.usermodel.DataFormatter;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellType;
+import org.apache.poi.ss.usermodel.DateUtil;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
-import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.validation.Validator;
 
+import com.nalanda.api.common.ConflictException;
 import com.nalanda.api.common.ResourceNotFoundException;
 import com.nalanda.api.feature.attendance.AttendanceListResponse;
 import com.nalanda.api.feature.attendance.AttendanceService;
@@ -47,23 +53,71 @@ public class EmployeesService {
         return list(null, null).total();
     }
 
-    public EmployeeResponse get(Long id) {
-        return repository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Employee not found: " + id));
-    }
-
-    public EmployeeResponse create(EmployeeRequest request) {
-        return repository.create(request);
-    }
-
-    public EmployeeResponse update(Long id, EmployeeRequest request) {
-        get(id);
-        return repository.update(id, request);
+    public EmployeeResponse get(String employeeId) {
+        return repository.findByEmployeeId(employeeId)
+                .orElseThrow(() -> new ResourceNotFoundException("Employee not found: " + employeeId));
     }
 
     @Transactional
-    public void delete(Long id) {
-        if (repository.delete(id) == 0) {
-            throw new ResourceNotFoundException("Employee not found: " + id);
+    public EmployeeResponse create(EmployeeRequest request) {
+        ensureEmployeeIdAvailable(request.employeeId());
+        ensureBelEmailAvailable(request.belEmail(), null);
+        try {
+            return repository.create(request);
+        } catch (DuplicateKeyException exception) {
+            throw duplicateKeyConflict(request, null);
+        }
+    }
+
+    @Transactional
+    public EmployeeResponse update(String currentEmployeeId, EmployeeRequest request) {
+        get(currentEmployeeId);
+        if (repository.existsByEmployeeIdAndEmployeeIdNot(request.employeeId(), currentEmployeeId)) {
+            throw duplicateEmployeeId(request.employeeId());
+        }
+        ensureBelEmailAvailable(request.belEmail(), currentEmployeeId);
+        try {
+            return repository.update(currentEmployeeId, request);
+        } catch (DuplicateKeyException exception) {
+            throw duplicateKeyConflict(request, currentEmployeeId);
+        }
+    }
+
+    private void ensureEmployeeIdAvailable(String employeeId) {
+        if (repository.existsByEmployeeId(employeeId)) {
+            throw duplicateEmployeeId(employeeId);
+        }
+    }
+
+    private ConflictException duplicateEmployeeId(String employeeId) {
+        return new ConflictException("Employee ID " + employeeId + " already exists in the database");
+    }
+
+    private void ensureBelEmailAvailable(String belEmail, String excludedEmployeeId) {
+        if (belEmail == null || belEmail.isBlank()) {
+            return;
+        }
+        repository.findBelEmailOwner(belEmail, excludedEmployeeId)
+                .ifPresent(owner -> {
+                    throw duplicateBelEmail(belEmail, owner);
+                });
+    }
+
+    private ConflictException duplicateKeyConflict(EmployeeRequest request, String excludedEmployeeId) {
+        return repository.findBelEmailOwner(request.belEmail(), excludedEmployeeId)
+                .map(owner -> duplicateBelEmail(request.belEmail(), owner))
+                .orElseGet(() -> duplicateEmployeeId(request.employeeId()));
+    }
+
+    private ConflictException duplicateBelEmail(String belEmail, EmployeeEmailOwner owner) {
+        return new ConflictException("BEL email " + belEmail + " is already assigned to " + owner.name()
+                + " (Employee ID " + owner.employeeId() + ")");
+    }
+
+    @Transactional
+    public void delete(String employeeId) {
+        if (repository.delete(employeeId) == 0) {
+            throw new ResourceNotFoundException("Employee not found: " + employeeId);
         }
     }
 
@@ -82,6 +136,7 @@ public class EmployeesService {
             return new EmployeeImportResponse(0, "No employee file was uploaded");
         }
         int imported = 0;
+        List<String> duplicateEmployeeIds = new ArrayList<>();
         DataFormatter formatter = new DataFormatter();
         try (InputStream input = file.getInputStream(); Workbook workbook = WorkbookFactory.create(input)) {
             Sheet sheet = workbook.getSheetAt(0);
@@ -96,6 +151,12 @@ public class EmployeesService {
                 String legacyEmail = value(row, columns, "email", formatter);
                 String belEmail = value(row, columns, "belemail", formatter);
                 String personalEmail = value(row, columns, "personalemail", formatter);
+                String employeeId = value(row, columns, "employeeid", formatter);
+                if (repository.existsByEmployeeId(employeeId)) {
+                    duplicateEmployeeIds.add(employeeId);
+                    continue;
+                }
+                LocalDate joiningDate = joiningDate(row, columns, formatter);
                 boolean legacyBelEmail = legacyEmail != null
                         && legacyEmail.toLowerCase(Locale.ROOT).endsWith("@bel.co.in");
                 if ((belEmail == null || belEmail.isBlank()) && legacyBelEmail) {
@@ -105,8 +166,9 @@ public class EmployeesService {
                         && !legacyBelEmail) {
                     personalEmail = legacyEmail;
                 }
+                ensureBelEmailAvailable(belEmail, null);
                 EmployeeRequest request = new EmployeeRequest(
-                        value(row, columns, "employeeid", formatter),
+                        employeeId,
                         value(row, columns, "name", formatter),
                         value(row, columns, "sbu", formatter),
                         value(row, columns, "department", formatter),
@@ -116,7 +178,7 @@ public class EmployeesService {
                         value(row, columns, "phone", formatter),
                         value(row, columns, "internalphone", formatter),
                         value(row, columns, "designation", formatter),
-                        null,
+                        joiningDate,
                         defaultStatus(value(row, columns, "status", formatter)));
                 var violations = validator.validate(request);
                 if (!violations.isEmpty()) {
@@ -132,7 +194,12 @@ public class EmployeesService {
         } catch (IOException | RuntimeException error) {
             throw new IllegalArgumentException("Employee Excel import failed: " + error.getMessage(), error);
         }
-        return new EmployeeImportResponse(imported, imported + " employees imported");
+        String message = imported + " employees imported";
+        if (!duplicateEmployeeIds.isEmpty()) {
+            message += "; skipped duplicate employee ID(s) already in the database: "
+                    + String.join(", ", duplicateEmployeeIds);
+        }
+        return new EmployeeImportResponse(imported, message);
     }
 
     private int findHeaderRow(Sheet sheet, DataFormatter formatter) {
@@ -195,6 +262,21 @@ public class EmployeesService {
         return cellIndex == null ? null : formatter.formatCellValue(row.getCell(cellIndex)).trim();
     }
 
+    private LocalDate joiningDate(Row row, Map<String, Integer> columns, DataFormatter formatter) {
+        Integer cellIndex = columns.get("joiningdate");
+        if (cellIndex == null) {
+            return null;
+        }
+        Cell cell = row.getCell(cellIndex);
+        if (cell == null || formatter.formatCellValue(cell).isBlank()) {
+            return null;
+        }
+        if (cell.getCellType() == CellType.NUMERIC && DateUtil.isCellDateFormatted(cell)) {
+            return DateUtil.getLocalDateTime(cell.getNumericCellValue()).toLocalDate();
+        }
+        return LocalDate.parse(formatter.formatCellValue(cell).trim());
+    }
+
     private boolean blank(Row row, DataFormatter formatter) {
         for (int cellIndex = row.getFirstCellNum(); cellIndex < row.getLastCellNum(); cellIndex++) {
             if (!formatter.formatCellValue(row.getCell(cellIndex)).isBlank()) {
@@ -221,34 +303,34 @@ public class EmployeesService {
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8);
     }
 
-    public EmployeeListResponse programs(Long id) {
-        get(id);
+    public EmployeeListResponse programs(String employeeId) {
+        get(employeeId);
         return new EmployeeListResponse(List.of(), 0);
     }
 
-    public EmployeeListResponse nominations(Long id) {
-        get(id);
+    public EmployeeListResponse nominations(String employeeId) {
+        get(employeeId);
         return new EmployeeListResponse(List.of(), 0);
     }
 
-    public EmployeeListResponse attendance(Long id) {
-        get(id);
+    public EmployeeListResponse attendance(String employeeId) {
+        get(employeeId);
         return new EmployeeListResponse(List.of(), 0);
     }
 
-    public AttendanceListResponse attendanceRecords(Long id) {
-        get(id);
-        return attendanceService.byEmployee(id);
+    public AttendanceListResponse attendanceRecords(String employeeId) {
+        get(employeeId);
+        return attendanceService.byEmployee(employeeId);
     }
 
-    public EmployeeListResponse certificates(Long id) {
-        get(id);
+    public EmployeeListResponse certificates(String employeeId) {
+        get(employeeId);
         return new EmployeeListResponse(List.of(), 0);
     }
 
-    public EmployeeListResponse trainingHistory(Long id) {
-        get(id);
-        return new EmployeeListResponse(List.of(), 0);
+    public AttendanceListResponse trainingHistory(String employeeId) {
+        get(employeeId);
+        return attendanceService.byEmployee(employeeId);
     }
 
 }

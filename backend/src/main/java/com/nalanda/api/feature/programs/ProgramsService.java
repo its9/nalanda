@@ -56,7 +56,8 @@ public class ProgramsService {
 
     public void importProgram(ProgramImportRow row) {
         create(new ProgramRequest(row.batchNumber(), row.code(), row.name(), row.coordinator(), row.unit(),
-                row.hall(), row.type(), row.status(), row.startDate(), row.endDate(), null, row.hoursPerDay()));
+                row.hall(), row.type(), row.status(), row.startDate(), row.endDate(), null, row.hoursPerDay(),
+                List.of()));
     }
 
     public ProgramResponse get(Long id) {
