@@ -2,7 +2,7 @@
 const navItems = [
   { name: 'Dashboard', icon: '⌂' },
   { name: 'Employees', icon: '👥' },
-  { name: 'Departments', icon: '▤' },
+  { name: 'SBUs', icon: '◈' },
   { name: 'Programs', icon: '▣' },
   { name: 'Nominations', icon: '📝' },
   { name: 'Attendance', icon: '✓' },

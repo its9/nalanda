@@ -19,7 +19,7 @@ import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
-import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -44,8 +44,8 @@ public class EmployeesService {
         this.validator = validator;
     }
 
-    public EmployeeListResponse list(String department, String unit) {
-        List<EmployeeResponse> items = repository.list(department, unit);
+    public EmployeeListResponse list(String sbu, String unit) {
+        List<EmployeeResponse> items = repository.list(sbu, unit);
         return new EmployeeListResponse(items, items.size());
     }
 
@@ -64,8 +64,8 @@ public class EmployeesService {
         ensureBelEmailAvailable(request.belEmail(), null);
         try {
             return repository.create(request);
-        } catch (DuplicateKeyException exception) {
-            throw duplicateKeyConflict(request, null);
+        } catch (DataIntegrityViolationException exception) {
+            throw duplicateKeyConflict(request, null, exception);
         }
     }
 
@@ -78,8 +78,8 @@ public class EmployeesService {
         ensureBelEmailAvailable(request.belEmail(), currentEmployeeId);
         try {
             return repository.update(currentEmployeeId, request);
-        } catch (DuplicateKeyException exception) {
-            throw duplicateKeyConflict(request, currentEmployeeId);
+        } catch (DataIntegrityViolationException exception) {
+            throw duplicateKeyConflict(request, currentEmployeeId, exception);
         }
     }
 
@@ -103,14 +103,20 @@ public class EmployeesService {
                 });
     }
 
-    private ConflictException duplicateKeyConflict(EmployeeRequest request, String excludedEmployeeId) {
-        return repository.findBelEmailOwner(request.belEmail(), excludedEmployeeId)
-                .map(owner -> duplicateBelEmail(request.belEmail(), owner))
-                .orElseGet(() -> duplicateEmployeeId(request.employeeId()));
+    private RuntimeException duplicateKeyConflict(EmployeeRequest request, String excludedEmployeeId,
+            DataIntegrityViolationException exception) {
+        var emailOwner = repository.findBelEmailOwner(request.belEmail(), excludedEmployeeId);
+        if (emailOwner.isPresent()) {
+            return duplicateBelEmail(request.belEmail(), emailOwner.get());
+        }
+        boolean employeeIdExists = excludedEmployeeId == null
+                ? repository.existsByEmployeeId(request.employeeId())
+                : repository.existsByEmployeeIdAndEmployeeIdNot(request.employeeId(), excludedEmployeeId);
+        return employeeIdExists ? duplicateEmployeeId(request.employeeId()) : exception;
     }
 
     private ConflictException duplicateBelEmail(String belEmail, EmployeeEmailOwner owner) {
-        return new ConflictException("BEL email " + belEmail + " is already assigned to " + owner.name()
+        return new ConflictException("BEL email " + belEmail + " is already used by " + owner.name()
                 + " (Employee ID " + owner.employeeId() + ")");
     }
 
@@ -142,7 +148,7 @@ public class EmployeesService {
             Sheet sheet = workbook.getSheetAt(0);
             int headerRowIndex = findHeaderRow(sheet, formatter);
             Map<String, Integer> columns = columns(sheet.getRow(headerRowIndex), formatter);
-            requireColumns(columns, "employeeid", "name", "department", "unit");
+            requireColumns(columns, "employeeid", "name", "sbu", "unit");
             for (int rowIndex = headerRowIndex + 1; rowIndex <= sheet.getLastRowNum(); rowIndex++) {
                 Row row = sheet.getRow(rowIndex);
                 if (row == null || blank(row, formatter)) {
@@ -171,7 +177,6 @@ public class EmployeesService {
                         employeeId,
                         value(row, columns, "name", formatter),
                         value(row, columns, "sbu", formatter),
-                        value(row, columns, "department", formatter),
                         value(row, columns, "unit", formatter),
                         belEmail,
                         personalEmail,
@@ -207,7 +212,7 @@ public class EmployeesService {
         for (int rowIndex = 0; rowIndex <= lastCandidate; rowIndex++) {
             Map<String, Integer> candidate = columns(sheet.getRow(rowIndex), formatter);
             if (candidate.containsKey("employeeid") && candidate.containsKey("name")
-                    && candidate.containsKey("department") && candidate.containsKey("unit")) {
+                    && candidate.containsKey("sbu") && candidate.containsKey("unit")) {
                 return rowIndex;
             }
         }
@@ -229,7 +234,7 @@ public class EmployeesService {
                 if (normalized.equals("dept") || normalized.equals("deptcode") || normalized.equals("deptname")
                         || normalized.equals("departmentcode") || normalized.equals("departmentname")
                     || normalized.equals("departmentcodeorname") || normalized.contains("department")) {
-                    columns.putIfAbsent("department", cellIndex);
+                    columns.putIfAbsent("sbu", cellIndex);
                 }
                 if (normalized.equals("unitcode") || normalized.equals("unitname")
                     || normalized.equals("unitcodeorname") || normalized.contains("unit")) {
@@ -299,7 +304,7 @@ public class EmployeesService {
     }
 
     public byte[] template() {
-        return "employeeId,name,sbu,department,unit,belEmail,personalEmail,phone,internalPhone,designation,joiningDate,status\n"
+        return "employeeId,name,sbu,unit,belEmail,personalEmail,phone,internalPhone,designation,joiningDate,status\n"
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8);
     }
 

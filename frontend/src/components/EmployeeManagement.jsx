@@ -5,9 +5,13 @@ import ConfirmDialog from './ConfirmDialog'
 
 function EmployeeManagement({ onApiState, searchQuery = '' }) {
   const [employees, setEmployees] = useState([])
-  const [employeeOptions, setEmployeeOptions] = useState({ units: [], departments: {} })
-  const [filters, setFilters] = useState({ department: '', unit: '', designation: '', status: '', search: '' })
+  const [employeeOptions, setEmployeeOptions] = useState({ units: [], sbus: {} })
+  const [filters, setFilters] = useState({ sbu: '', unit: '', designation: '', status: '', search: '' })
   const [selected, setSelected] = useState(null)
+  const [employeeDetailsCollapsed, setEmployeeDetailsCollapsed] = useState(false)
+  const [designationSummaryCollapsed, setDesignationSummaryCollapsed] = useState(false)
+  const [employeePage, setEmployeePage] = useState(1)
+  const [employeePageSizeInput, setEmployeePageSizeInput] = useState('20')
   const [detailTab, setDetailTab] = useState('profile')
   const [trainingHistoryResult, setTrainingHistoryResult] = useState(null)
   const [trainingHistoryRefresh, setTrainingHistoryRefresh] = useState(0)
@@ -21,13 +25,17 @@ function EmployeeManagement({ onApiState, searchQuery = '' }) {
   const [designationError, setDesignationError] = useState('')
   const [designationRefresh, setDesignationRefresh] = useState(0)
   const importInput = useRef(null)
-  const [form, setForm] = useState({ employeeId: '', name: '', sbu: '', department: '', unit: '', belEmail: '', personalEmail: '', phone: '', internalPhone: '', designation: '', joiningDate: '', status: 'ACTIVE' })
+  const [form, setForm] = useState({ employeeId: '', name: '', sbuCode: '', unit: '', belEmail: '', personalEmail: '', phone: '', internalPhone: '', designation: '', joiningDate: '', status: 'ACTIVE' })
   const selectedEmployeeId = selected?.employeeId
   const trainingHistoryKey = selectedEmployeeId ? `${selectedEmployeeId}:${trainingHistoryRefresh}` : ''
   const currentTrainingHistory = trainingHistoryResult?.key === trainingHistoryKey ? trainingHistoryResult : null
   const trainingHistory = currentTrainingHistory?.items || []
   const trainingHistoryError = currentTrainingHistory?.error || ''
   const trainingHistoryLoading = detailTab === 'training' && !!selectedEmployeeId && !currentTrainingHistory
+
+  useEffect(() => {
+    setEmployeePage(1)
+  }, [filters])
 
   useEffect(() => {
     const loadEmployees = searchQuery ? searchEmployees(searchQuery) : getEmployees()
@@ -120,22 +128,38 @@ function EmployeeManagement({ onApiState, searchQuery = '' }) {
   const maximumUnitEmployees = Math.max(0, ...unitDistribution.map(({ total }) => total))
 
   const visibleEmployees = useMemo(() => employees.filter((employee) => (
-    (!filters.department || employee.department === filters.department) &&
+    (!filters.sbu || employee.sbu === filters.sbu) &&
     (!filters.unit || employee.unit === filters.unit) &&
     (!filters.designation || employee.designation?.trim().toUpperCase() === filters.designation) &&
     (!filters.status || String(employee.status || '').toUpperCase().replace(/[\s-]+/g, '_') === filters.status) &&
     (!filters.search || [
       employee.name,
       employee.employeeId,
-      employee.department,
+      employee.sbu,
       employee.unit,
       employee.designation,
       employee.belEmail,
     ].some((value) => String(value || '').toLowerCase().includes(filters.search.trim().toLowerCase())))
   )), [employees, filters])
+  const parsedPageSize = Number(employeePageSizeInput)
+  const employeePageSize = Number.isInteger(parsedPageSize) && parsedPageSize > 0 ? parsedPageSize : 20
+  const employeePageCount = Math.max(1, Math.ceil(visibleEmployees.length / employeePageSize))
+  const currentEmployeePage = Math.min(employeePage, employeePageCount)
+  const paginatedEmployees = visibleEmployees.slice(
+    (currentEmployeePage - 1) * employeePageSize,
+    currentEmployeePage * employeePageSize,
+  )
+  const firstVisibleEmployee = visibleEmployees.length ? (currentEmployeePage - 1) * employeePageSize + 1 : 0
+  const lastVisibleEmployee = Math.min(currentEmployeePage * employeePageSize, visibleEmployees.length)
 
-  const departments = [...new Set(employees.map((employee) => employee.department))]
+  const sbus = [...new Set(employees.map((employee) => employee.sbu).filter(Boolean))]
   const units = [...new Set(employees.map((employee) => employee.unit))]
+  const filterSbus = filters.unit
+    ? [...new Set(employees
+      .filter((employee) => employee.unit === filters.unit)
+      .map((employee) => employee.sbu)
+      .filter(Boolean))]
+    : []
   const designations = [...new Set(designationSourceEmployees
     .map((employee) => employee.designation?.trim().toUpperCase())
     .filter(Boolean))].sort()
@@ -163,7 +187,7 @@ function EmployeeManagement({ onApiState, searchQuery = '' }) {
       return
     }
     if (duplicateBelEmail) {
-      setFormError(`BEL email ${form.belEmail.trim()} is already assigned to ${duplicateBelEmail.name} (Employee ID ${duplicateBelEmail.employeeId}).`)
+      setFormError(`BEL email ${form.belEmail.trim()} is already used by ${duplicateBelEmail.name} (Employee ID ${duplicateBelEmail.employeeId}).`)
       return
     }
     try {
@@ -173,13 +197,10 @@ function EmployeeManagement({ onApiState, searchQuery = '' }) {
       setEmployees((current) => editingEmployee
         ? current.map((item) => item.employeeId === editingEmployee.employeeId ? employee : item)
         : [...current, employee])
-      getEmployeeOptions()
-        .then(setEmployeeOptions)
-        .catch((error) => setImportMessage(`Employee saved, but department options could not be refreshed: ${error.message}`))
       setDesignationLoading(true)
       setDesignationRefresh((current) => current + 1)
       setSelected(employee)
-      setForm({ employeeId: '', name: '', sbu: '', department: '', unit: '', belEmail: '', personalEmail: '', phone: '', internalPhone: '', designation: '', joiningDate: '', status: 'ACTIVE' })
+      setForm({ employeeId: '', name: '', sbuCode: '', unit: '', belEmail: '', personalEmail: '', phone: '', internalPhone: '', designation: '', joiningDate: '', status: 'ACTIVE' })
       setEditingEmployee(null)
       setShowForm(false)
     } catch (error) {
@@ -237,8 +258,7 @@ function EmployeeManagement({ onApiState, searchQuery = '' }) {
     setForm({
       employeeId: selected.employeeId || '',
       name: selected.name || '',
-      sbu: selected.sbu || '',
-      department: selected.department || '',
+      sbuCode: selected.sbuCode || '',
       unit: selected.unit || '',
       belEmail: selected.belEmail || selected.email || '',
       personalEmail: selected.personalEmail || '',
@@ -252,11 +272,11 @@ function EmployeeManagement({ onApiState, searchQuery = '' }) {
     setShowForm(true)
   }
 
-  function departmentOptionsForUnit(unitName) {
+  function sbusForUnit(unitName) {
     const unit = employeeOptions.units.find((item) => item.name === unitName || item.code === unitName)
-    return employeeOptions.departments[unit?.code || unitName] || []
+    return employeeOptions.sbus[unit?.code || unitName] || []
   }
-  const availableDepartments = departmentOptionsForUnit(form.unit)
+  const availableSbus = sbusForUnit(form.unit)
 
   return (
     <section className="employee-page">
@@ -264,7 +284,7 @@ function EmployeeManagement({ onApiState, searchQuery = '' }) {
         <div>
           <div className="section-kicker">◉</div>
           <h2>Employees Management</h2>
-          <p>Manage employee profiles, department, training participation and more</p>
+          <p>Manage employee profiles, SBU, training participation and more</p>
         </div>
         <div className="page-actions">
           <button type="button" className="action-primary" onClick={() => setShowForm(true)}>＋ Add Employee</button>
@@ -288,26 +308,16 @@ function EmployeeManagement({ onApiState, searchQuery = '' }) {
             </label>
             <label><span>Name <span className="required-mark" aria-hidden="true">*</span></span><input required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
             <div className="employee-modal-row">
-              <label><span>Unit <span className="required-mark" aria-hidden="true">*</span></span><select required value={form.unit} onChange={(event) => setForm({ ...form, unit: event.target.value, department: '' })}><option value="">Select unit</option>{employeeOptions.units.map((unit) => <option key={unit.code} value={unit.name}>{unit.name}</option>)}</select></label>
-              <label>
-                <span>Department <span className="required-mark" aria-hidden="true">*</span></span>
-                <select
-                  required
-                  disabled={!form.unit}
-                  value={form.department}
-                  onChange={(event) => setForm({ ...form, department: event.target.value })}
-                >
-                  <option value="">{form.unit ? 'Select department' : 'Select a Unit first'}</option>
-                  {availableDepartments.map((department) => (
-                    <option key={department.code} value={department.name}>{department.name}</option>
-                  ))}
-                </select>
-                {form.unit && !availableDepartments.length && (
-                  <span className="field-warning">No departments are configured for this Unit. Ask an admin to add one.</span>
-                )}
-              </label>
+              <label><span>Unit <span className="required-mark" aria-hidden="true">*</span></span><select required value={form.unit} onChange={(event) => setForm({ ...form, unit: event.target.value, sbuCode: '' })}><option value="">Select unit</option>{employeeOptions.units.map((unit) => <option key={unit.code} value={unit.name}>{unit.name}</option>)}</select></label>
             </div>
-            <label><span>SBU <span className="required-mark" aria-hidden="true">*</span></span><input value={form.sbu} onChange={(event) => setForm({ ...form, sbu: event.target.value })} /></label>
+            <label>
+              <span>SBU <span className="required-mark" aria-hidden="true">*</span></span>
+              <select required disabled={!form.unit} value={form.sbuCode} onChange={(event) => setForm({ ...form, sbuCode: event.target.value })}>
+                <option value="">{form.unit ? 'Select SBU' : 'Select a Unit first'}</option>
+                {availableSbus.map((sbu) => <option key={sbu.code} value={sbu.code}>{sbu.name}</option>)}
+              </select>
+              {form.unit && !availableSbus.length && <span className="field-warning">No SBUs are configured for this Unit. Add one in SBU Management.</span>}
+            </label>
             <label><span>BEL Email <span className="required-mark" aria-hidden="true">*</span></span>
               <input
                 required
@@ -320,7 +330,7 @@ function EmployeeManagement({ onApiState, searchQuery = '' }) {
                 onChange={(event) => { setFormError(''); setForm({ ...form, belEmail: event.target.value }) }}
               />
               {belEmailInvalid && <span id="bel-email-warning" className="field-warning" role="alert">BEL email must end with @bel.co.in.</span>}
-              {duplicateBelEmail && <span id="duplicate-bel-email-warning" className="field-warning" role="alert">Already assigned to {duplicateBelEmail.name} (Employee ID {duplicateBelEmail.employeeId}).</span>}
+              {duplicateBelEmail && <span id="duplicate-bel-email-warning" className="field-warning" role="alert">Email already used by {duplicateBelEmail.name} (Employee ID {duplicateBelEmail.employeeId}).</span>}
             </label>
             <label>Personal Email (optional)<input type="email" value={form.personalEmail} onChange={(event) => setForm({ ...form, personalEmail: event.target.value })} /></label>
             <div className="employee-modal-row">
@@ -357,85 +367,129 @@ function EmployeeManagement({ onApiState, searchQuery = '' }) {
 
       <div className="employee-stat-grid">
         <EmployeeStat label="Total Employees" value={employees.length} note="From database" tone="blue" />
-        <EmployeeStat label="By Department" value={departments.length} note="Departments" tone="navy" />
+        <EmployeeStat label="By SBU" value={sbus.length} note="SBUs" tone="navy" />
         <EmployeeStat label="Active Employees" value={activeCount} note="Current records" tone="green" />
         <EmployeeStat label="On Leave" value={leaveCount} note="Current records" tone="red" />
         <EmployeeStat label="New Joinees (This Month)" value={newJoineesThisMonth} note="Based on joining date" tone="orange" />
       </div>
 
       <div className="employee-filters panel">
-        <label>Department<select value={filters.department} onChange={(event) => setFilters({ ...filters, department: event.target.value })}><option value="">All Departments</option>{departments.map((item) => <option key={item}>{item}</option>)}</select></label>
-        <label>Unit<select value={filters.unit} onChange={(event) => setFilters({ ...filters, unit: event.target.value })}><option value="">All Units</option>{units.map((item) => <option key={item}>{item}</option>)}</select></label>
+        <label>Unit<select value={filters.unit} onChange={(event) => setFilters({ ...filters, unit: event.target.value, sbu: '' })}><option value="">All Units</option>{units.map((item) => <option key={item}>{item}</option>)}</select></label>
+        <label>SBU<select disabled={!filters.unit} value={filters.sbu} onChange={(event) => setFilters({ ...filters, sbu: event.target.value })}><option value="">{filters.unit ? 'All SBUs' : 'Select a Unit first'}</option>{filterSbus.map((item) => <option key={item}>{item}</option>)}</select></label>
         <label>Designation<select value={filters.designation} onChange={(event) => setFilters({ ...filters, designation: event.target.value })}><option value="">All Designations</option>{designations.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
         <label>Status<select value={filters.status} onChange={(event) => setFilters({ ...filters, status: event.target.value })}><option value="">All Status</option><option value="ACTIVE">Active</option><option value="ON_LEAVE">On Leave</option><option value="INACTIVE">Inactive</option></select></label>
-        <input className="employee-search" placeholder="⌕  Search by name, employee ID, department..." aria-label="Search employees" value={filters.search} onChange={(event) => setFilters({ ...filters, search: event.target.value })} />
-        <button type="button" className="filter-reset" onClick={() => setFilters({ department: '', unit: '', designation: '', status: '', search: '' })}>Reset</button>
+        <input className="employee-search" placeholder="⌕  Search by name, employee ID, SBU..." aria-label="Search employees" value={filters.search} onChange={(event) => setFilters({ ...filters, search: event.target.value })} />
+        <button type="button" className="filter-reset" onClick={() => setFilters({ sbu: '', unit: '', designation: '', status: '', search: '' })}>Reset</button>
       </div>
 
       <div className={`employee-content-grid${selected ? '' : ' employee-content-grid-empty'}`}>
         <div className="panel employee-list-panel">
-          <div className="panel-title"><span className="panel-label">▣ &nbsp; Employee List</span></div>
+          <div className="panel-title employee-list-heading">
+            <span className="panel-label">▣ &nbsp; Employee List</span>
+            <div className="employee-pagination">
+              <span className="result-count">Showing {firstVisibleEmployee}–{lastVisibleEmployee} of {visibleEmployees.length}</span>
+              <label>
+                <span className="sr-only">Employees per page</span>
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  aria-label="Employees per page"
+                  value={employeePageSizeInput}
+                  onChange={(event) => {
+                    setEmployeePageSizeInput(event.target.value)
+                    setEmployeePage(1)
+                  }}
+                  onBlur={() => {
+                    if (!Number.isInteger(Number(employeePageSizeInput)) || Number(employeePageSizeInput) < 1) {
+                      setEmployeePageSizeInput('20')
+                    }
+                  }}
+                />
+                <span className="result-count">per page</span>
+              </label>
+              <button type="button" className="employee-page-button" disabled={currentEmployeePage <= 1} onClick={() => setEmployeePage(currentEmployeePage - 1)}>Previous</button>
+              <span className="result-count">Page {currentEmployeePage} of {employeePageCount}</span>
+              <button type="button" className="employee-page-button" disabled={currentEmployeePage >= employeePageCount} onClick={() => setEmployeePage(currentEmployeePage + 1)}>Next</button>
+            </div>
+          </div>
           <div className="employee-table-wrap">
             <table className="employee-table">
-              <thead><tr><th>Sl.No</th><th>Employee ID</th><th>Name</th><th>SBU</th><th>Department</th><th>Unit</th><th>Designation</th><th>BEL Email</th><th>Personal Email</th><th>Phone</th><th>Internal Phone</th><th>Status</th></tr></thead>
-              <tbody>{visibleEmployees.length ? visibleEmployees.map((employee, index) => <tr key={employee.employeeId} onClick={() => setSelected(employee)}><td>{index + 1}</td><td>{employee.employeeId}</td><td><span className="employee-avatar">{employee.name.charAt(0)}</span>{employee.name}</td><td>{employee.sbu || '-'}</td><td>{employee.department}</td><td>{employee.unit}</td><td>{employee.designation || '-'}</td><td>{employee.belEmail || employee.email || '-'}</td><td>{employee.personalEmail || '-'}</td><td>{employee.phone || '-'}</td><td>{employee.internalPhone || '-'}</td><td><span className={`employee-status ${employee.status === 'On Leave' ? 'leave' : ''}`}>{employee.status || '-'}</span></td></tr>) : <tr><td colSpan="12" className="empty-table">No employees found in the database.</td></tr>}</tbody>
+              <thead><tr><th>Sl.No</th><th>Employee ID</th><th>Name</th><th>SBU</th><th>Unit</th><th>Designation</th><th>BEL Email</th><th>Personal Email</th><th>Phone</th><th>Internal Phone</th><th>Status</th></tr></thead>
+              <tbody>{paginatedEmployees.length ? paginatedEmployees.map((employee, index) => <tr key={employee.employeeId} onClick={() => { setSelected(employee); setEmployeeDetailsCollapsed(false) }}><td>{(currentEmployeePage - 1) * employeePageSize + index + 1}</td><td>{employee.employeeId}</td><td><span className="employee-avatar">{employee.name.charAt(0)}</span>{employee.name}</td><td>{employee.sbu || '-'}</td><td>{employee.unit}</td><td>{employee.designation || '-'}</td><td>{employee.belEmail || employee.email || '-'}</td><td>{employee.personalEmail || '-'}</td><td>{employee.phone || '-'}</td><td>{employee.internalPhone || '-'}</td><td><span className={`employee-status ${employee.status === 'On Leave' ? 'leave' : ''}`}>{employee.status || '-'}</span></td></tr>) : <tr><td colSpan="11" className="empty-table">No employees found in the database.</td></tr>}</tbody>
             </table>
           </div>
         </div>
 
         {selected && <aside className="panel employee-detail-panel">
-          <div className="panel-title"><span className="panel-label">♟ &nbsp; Employee Details</span><button type="button" className="close-detail" onClick={() => setSelected(null)}>×</button></div>
-          <div className="detail-identity"><div className="detail-avatar">{selected?.name?.charAt(0) || '-'}</div><div><h3>{selected?.name || 'No employee selected'}</h3><p>{selected?.employeeId || '-'}</p><p>{selected ? `${selected.designation || '-'} - ${selected.department || '-'}` : 'Select a database record'}</p>{selected && <span className="employee-status">{selected.status || '-'}</span>}</div></div>
-          <div className="detail-tabs">
-            <button type="button" className={detailTab === 'profile' ? 'active' : ''} onClick={() => setDetailTab('profile')}>♟ Profile</button>
-            <button type="button" className={detailTab === 'training' ? 'active' : ''} onClick={() => setDetailTab('training')}>▣ Training History</button>
-            <button type="button">◍ Attendance</button>
-          </div>
-          {detailTab === 'profile' ? (
-            <dl className="detail-fields">
-              <DetailField label="Employee ID" value={selected?.employeeId || '-'} />
-              <DetailField label="Name" value={selected?.name || '-'} />
-              <DetailField label="SBU" value={selected?.sbu || '-'} />
-              <DetailField label="Department" value={selected?.department || '-'} />
-              <DetailField label="Unit" value={selected?.unit || '-'} />
-              <DetailField label="Designation" value={selected?.designation || '-'} />
-              <DetailField label="BEL Email" value={selected?.belEmail || selected?.email || '-'} />
-              <DetailField label="Personal Email" value={selected?.personalEmail || '-'} />
-              <DetailField label="Internal Phone" value={selected?.internalPhone || '-'} />
-            </dl>
-          ) : detailTab === 'training' ? (
-            <div className="employee-training-history">
-              <div className="training-history-heading">
-                <strong>Training History</strong>
-                <button
-                  type="button"
-                  className="action-secondary"
-                  onClick={() => setTrainingHistoryRefresh((current) => current + 1)}
-                  disabled={trainingHistoryLoading}
-                >
-                  Refresh
-                </button>
-              </div>
-              {trainingHistoryLoading && <p className="empty-table">Loading training history...</p>}
-              {trainingHistoryError && <p className="form-error" role="alert">{trainingHistoryError}</p>}
-              {!trainingHistoryLoading && !trainingHistoryError && !trainingHistory.length && (
-                <p className="empty-table">No training history found for this employee.</p>
-              )}
-              {!!trainingHistory.length && (
-                <ul className="training-history-list">
-                  {trainingHistory.map((record) => (
-                    <li key={record.id}>
-                      <strong>{record.programName || 'Training Program'}</strong>
-                      <span>{record.date || 'Date not recorded'}</span>
-                      <span className="training-history-status">{record.status || 'Status not recorded'}</span>
-                      {record.remarks && <p>{record.remarks}</p>}
-                    </li>
-                  ))}
-                </ul>
-              )}
+          <div className="panel-title">
+            <span className="panel-label">♟ &nbsp; Employee Details</span>
+            <div className="employee-detail-heading-actions">
+              <button
+                type="button"
+                className="employee-collapse-toggle"
+                aria-expanded={!employeeDetailsCollapsed}
+                aria-controls="employee-detail-content"
+                aria-label={employeeDetailsCollapsed ? 'Expand employee details' : 'Collapse employee details'}
+                onClick={() => setEmployeeDetailsCollapsed((collapsed) => !collapsed)}
+              >
+                {employeeDetailsCollapsed ? '⌄' : '⌃'}
+              </button>
+              <button type="button" className="close-detail" aria-label="Close employee details" onClick={() => setSelected(null)}>×</button>
             </div>
-          ) : null}
-          <div className="employee-detail-actions"><button type="button" className="full-profile" onClick={openEditForm} disabled={!selected}>✎ Edit Employee Details</button><button type="button" className="delete-action" onClick={handleDelete} disabled={!selected}>Delete Employee</button></div>
+          </div>
+          {!employeeDetailsCollapsed && <div id="employee-detail-content">
+            <div className="detail-identity"><div className="detail-avatar">{selected?.name?.charAt(0) || '-'}</div><div><h3>{selected?.name || 'No employee selected'}</h3><p>{selected?.employeeId || '-'}</p><p>{selected ? `${selected.designation || '-'} - ${selected.sbu || '-'}` : 'Select a database record'}</p>{selected && <span className="employee-status">{selected.status || '-'}</span>}</div></div>
+            <div className="detail-tabs">
+              <button type="button" className={detailTab === 'profile' ? 'active' : ''} onClick={() => setDetailTab('profile')}>♟ Profile</button>
+              <button type="button" className={detailTab === 'training' ? 'active' : ''} onClick={() => setDetailTab('training')}>▣ Training History</button>
+              <button type="button">◍ Attendance</button>
+            </div>
+            {detailTab === 'profile' ? (
+              <dl className="detail-fields">
+                <DetailField label="Employee ID" value={selected?.employeeId || '-'} />
+                <DetailField label="Name" value={selected?.name || '-'} />
+                <DetailField label="SBU" value={selected?.sbu || '-'} />
+                <DetailField label="Unit" value={selected?.unit || '-'} />
+                <DetailField label="Designation" value={selected?.designation || '-'} />
+                <DetailField label="BEL Email" value={selected?.belEmail || selected?.email || '-'} />
+                <DetailField label="Personal Email" value={selected?.personalEmail || '-'} />
+                <DetailField label="Internal Phone" value={selected?.internalPhone || '-'} />
+              </dl>
+            ) : detailTab === 'training' ? (
+              <div className="employee-training-history">
+                <div className="training-history-heading">
+                  <strong>Training History</strong>
+                  <button
+                    type="button"
+                    className="action-secondary"
+                    onClick={() => setTrainingHistoryRefresh((current) => current + 1)}
+                    disabled={trainingHistoryLoading}
+                  >
+                    Refresh
+                  </button>
+                </div>
+                {trainingHistoryLoading && <p className="empty-table">Loading training history...</p>}
+                {trainingHistoryError && <p className="form-error" role="alert">{trainingHistoryError}</p>}
+                {!trainingHistoryLoading && !trainingHistoryError && !trainingHistory.length && (
+                  <p className="empty-table">No training history found for this employee.</p>
+                )}
+                {!!trainingHistory.length && (
+                  <ul className="training-history-list">
+                    {trainingHistory.map((record) => (
+                      <li key={record.id}>
+                        <strong>{record.programName || 'Training Program'}</strong>
+                        <span>{record.date || 'Date not recorded'}</span>
+                        <span className="training-history-status">{record.status || 'Status not recorded'}</span>
+                        {record.remarks && <p>{record.remarks}</p>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ) : null}
+            <div className="employee-detail-actions"><button type="button" className="full-profile" onClick={openEditForm} disabled={!selected}>✎ Edit Employee Details</button><button type="button" className="delete-action" onClick={handleDelete} disabled={!selected}>Delete Employee</button></div>
+          </div>}
         </aside>}
       </div>
 
@@ -458,25 +512,38 @@ function EmployeeManagement({ onApiState, searchQuery = '' }) {
             : <div className="empty-chart">No unit distribution data available.</div>}
         </div>
         <div className="panel employee-chart designation-panel">
-          <div className="panel-title"><span className="panel-label">▣ &nbsp; Employees by Designation</span></div>
-          {designationError && <p className="form-error" role="alert">{designationError}</p>}
-          {designationCounts.length ? (
-            <div className="designation-content">
-              <div className="designation-list" aria-label="Designation employee counts">
-                {designationCounts.map(({ designation, total }) => (
-                  <a
-                    key={designation}
-                    href={designationTabUrl(designation)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <span>{designation}</span><strong>{total}</strong>
-                  </a>
-                ))}
+          <div className="panel-title">
+            <span className="panel-label">▣ &nbsp; Employees by Designation</span>
+            <button
+              type="button"
+              className="employee-collapse-toggle"
+              aria-expanded={!designationSummaryCollapsed}
+              aria-controls="employee-designation-summary"
+              onClick={() => setDesignationSummaryCollapsed((collapsed) => !collapsed)}
+            >
+              {designationSummaryCollapsed ? 'Show' : 'Collapse'}
+            </button>
+          </div>
+          {!designationSummaryCollapsed && <div id="employee-designation-summary">
+            {designationError && <p className="form-error" role="alert">{designationError}</p>}
+            {designationCounts.length ? (
+              <div className="designation-content">
+                <div className="designation-list" aria-label="Designation employee counts">
+                  {designationCounts.map(({ designation, total }) => (
+                    <a
+                      key={designation}
+                      href={designationTabUrl(designation)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <span>{designation}</span><strong>{total}</strong>
+                    </a>
+                  ))}
+                </div>
               </div>
-            </div>
-          ) : designationLoading ? <div className="empty-chart">Loading designation data...</div>
-            : !designationError ? <div className="empty-chart">No designation data available.</div> : null}
+            ) : designationLoading ? <div className="empty-chart">Loading designation data...</div>
+              : !designationError ? <div className="empty-chart">No designation data available.</div> : null}
+          </div>}
         </div>
       </div>
       {confirmDelete && <ConfirmDialog message={`Delete ${selected.name} from the database?`} onCancel={() => setConfirmDelete(false)} onConfirm={confirmEmployeeDelete} />}

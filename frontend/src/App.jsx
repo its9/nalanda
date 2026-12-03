@@ -6,7 +6,7 @@ import EmployeeManagement from './components/EmployeeManagement'
 import AttendanceManagement from './components/AttendanceManagement'
 import DocumentManagement from './components/DocumentManagement'
 import DesignationEmployeesPage from './components/DesignationEmployeesPage'
-import DepartmentsManagement from './components/DepartmentsManagement'
+import SbuManagement from './components/SbuManagement'
 import FeedbackManagement from './components/FeedbackManagement'
 import Header from './components/Header'
 import ProgramsManagement from './components/ProgramsManagement'
@@ -160,8 +160,8 @@ function MainApp() {
 
         {activeView === 'Employees' ? (
           <EmployeeManagement onApiState={setApiState} searchQuery={searchQuery} />
-        ) : activeView === 'Departments' ? (
-          <DepartmentsManagement onApiState={setApiState} />
+        ) : activeView === 'SBUs' ? (
+          <SbuManagement onApiState={setApiState} />
         ) : activeView === 'Programs' ? (
           <ProgramsManagement onApiState={setApiState} initialStatus={programStatusFilter} />
         ) : activeView === 'Documents' ? (

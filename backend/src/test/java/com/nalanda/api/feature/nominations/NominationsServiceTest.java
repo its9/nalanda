@@ -5,9 +5,11 @@ package com.nalanda.api.feature.nominations;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -17,35 +19,92 @@ import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
-
 import com.nalanda.api.common.ConflictException;
+import com.nalanda.api.common.persistence.JpaNativeQuery;
+import com.nalanda.api.common.persistence.NativeRowMapper;
 import org.mockito.ArgumentMatchers;
+import org.springframework.mock.web.MockMultipartFile;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+
+import java.nio.charset.StandardCharsets;
+import java.io.ByteArrayOutputStream;
 
 class NominationsServiceTest {
 
     @Test
+    void importUpdatesAnExistingNominationStatusFromCsv() {
+        JpaNativeQuery jdbc = mock(JpaNativeQuery.class);
+        Long programId = 12L;
+        String employeeId = "34";
+        when(jdbc.queryForObject(contains("FROM programs"), eq(Integer.class), eq(programId))).thenReturn(1);
+        when(jdbc.<Map.Entry<Long, String>>query(anyString(),
+                ArgumentMatchers.<NativeRowMapper<Map.Entry<Long, String>>>any(), any(), any()))
+                .thenReturn(List.of(Map.entry(75L, "PENDING")));
+        when(jdbc.update("UPDATE nominations SET status = ? WHERE id = ?", "APPROVED", 75L)).thenReturn(1);
+
+        MockMultipartFile file = new MockMultipartFile("file", "nominations.csv", "text/csv",
+                ("Employee ID,Name,Program,Status\n" + employeeId + ",Employee,Program,APPROVED\n")
+                        .getBytes(StandardCharsets.UTF_8));
+
+        NominationBulkResponse result = new NominationsService(jdbc).importFile(file, programId);
+
+        assertEquals(0, result.created());
+        assertEquals(1, result.updated());
+        verify(jdbc).update("UPDATE nominations SET status = ? WHERE id = ?", "APPROVED", 75L);
+    }
+
+    @Test
+    void importUpdatesAnExistingNominationStatusFromExcel() throws Exception {
+        JpaNativeQuery jdbc = mock(JpaNativeQuery.class);
+        Long programId = 12L;
+        String employeeId = "34";
+        when(jdbc.queryForObject(contains("FROM programs"), eq(Integer.class), eq(programId))).thenReturn(1);
+        when(jdbc.<Map.Entry<Long, String>>query(anyString(),
+                ArgumentMatchers.<NativeRowMapper<Map.Entry<Long, String>>>any(), any(), any()))
+                .thenReturn(List.of(Map.entry(75L, "PENDING")));
+        when(jdbc.update("UPDATE nominations SET status = ? WHERE id = ?", "CANCELLED", 75L)).thenReturn(1);
+
+        byte[] workbookBytes;
+        try (XSSFWorkbook workbook = new XSSFWorkbook(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            var sheet = workbook.createSheet("Nominations");
+            sheet.createRow(0).createCell(0).setCellValue("Employee ID");
+            sheet.getRow(0).createCell(1).setCellValue("Status");
+            sheet.createRow(1).createCell(0).setCellValue(employeeId);
+            sheet.getRow(1).createCell(1).setCellValue("CANCELLED");
+            workbook.write(output);
+            workbookBytes = output.toByteArray();
+        }
+        MockMultipartFile file = new MockMultipartFile("file", "nominations.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", workbookBytes);
+
+        NominationBulkResponse result = new NominationsService(jdbc).importFile(file, programId);
+
+        assertEquals(1, result.updated());
+        verify(jdbc).update("UPDATE nominations SET status = ? WHERE id = ?", "CANCELLED", 75L);
+    }
+
+    @Test
     void eligibleEmployeesExcludePriorYearAttendanceAndOverlappingAttendance() {
-        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        JpaNativeQuery jdbc = mock(JpaNativeQuery.class);
         Long programId = 12L;
         int previousYear = LocalDate.now().getYear() - 1;
         java.sql.Date previousYearStart = java.sql.Date.valueOf(LocalDate.of(previousYear, 1, 1));
         java.sql.Date currentYearStart = java.sql.Date.valueOf(LocalDate.of(previousYear + 1, 1, 1));
         when(jdbc.queryForObject(anyString(), eq(Integer.class), eq(programId))).thenReturn(1);
         when(jdbc.<String>query(contains("other_attendance.attendance_date BETWEEN selected_program.start_date"),
-                ArgumentMatchers.<RowMapper<String>>any(), eq(programId), eq(previousYearStart), eq(currentYearStart)))
+                ArgumentMatchers.<NativeRowMapper<String>>any(), eq(programId), eq(previousYearStart), eq(currentYearStart)))
                 .thenReturn(List.of("34"));
         when(jdbc.<Map.Entry<String, Integer>>query(contains("MAX(YEAR(a.attendance_date))"),
-                ArgumentMatchers.<RowMapper<Map.Entry<String, Integer>>>any(), eq(programId),
+                ArgumentMatchers.<NativeRowMapper<Map.Entry<String, Integer>>>any(), eq(programId),
                 eq(previousYearStart), eq(currentYearStart)))
                 .thenReturn(List.of(Map.entry("56", previousYear)));
         when(jdbc.<NominationEmployeeEligibility>query(
                 contains("SELECT e.employee_number, e.employee_name, e.designation, u.unit_name"),
-                ArgumentMatchers.<RowMapper<NominationEmployeeEligibility>>any()))
+                ArgumentMatchers.<NativeRowMapper<NominationEmployeeEligibility>>any(), eq(programId)))
                 .thenReturn(List.of(
-                        new NominationEmployeeEligibility("34", "Employee 34", "Unit A", "DGM", true, null),
-                        new NominationEmployeeEligibility("56", "Employee 56", "Unit B", "PE", false, previousYear)));
+                        new NominationEmployeeEligibility("34", "Employee 34", "Unit A", "DGM", true, null, null),
+                        new NominationEmployeeEligibility("56", "Employee 56", "Unit B", "PE", false, previousYear,
+                                "Attended this program in " + previousYear)));
 
         EligibleNominationEmployeesResponse result = new NominationsService(jdbc).eligibleEmployees(programId);
 
@@ -54,17 +113,23 @@ class NominationsServiceTest {
         assertEquals("Unit A", result.employees().get(0).unit());
         assertEquals(previousYear, result.employees().get(1).attendedYear());
         assertFalse(result.employees().get(1).eligible());
+        assertEquals("Attended this program in " + previousYear, result.employees().get(1).eligibilityReason());
         verify(jdbc).<String>query(ArgumentMatchers.<String>argThat(sql ->
                         sql.contains("attended_program.program_name")
                                 && sql.contains("a.attendance_date >= ?")
                                 && sql.contains("other_attendance.attendance_date BETWEEN selected_program.start_date AND selected_program.end_date")
                                 && sql.contains("UPPER(TRIM(existing.status)) <> 'CANCELLED'")),
-                ArgumentMatchers.<RowMapper<String>>any(), eq(programId), eq(previousYearStart), eq(currentYearStart));
+                ArgumentMatchers.<NativeRowMapper<String>>any(), eq(programId), eq(previousYearStart), eq(currentYearStart));
+        verify(jdbc).<NominationEmployeeEligibility>query(
+                ArgumentMatchers.<String>argThat(sql -> sql.contains("JOIN sbu s ON s.id = e.sbu_id")
+                        && sql.contains("JOIN units u ON u.id = s.unit_id")
+                        && sql.contains("AS eligibility_reason")),
+                ArgumentMatchers.<NativeRowMapper<NominationEmployeeEligibility>>any(), eq(programId));
     }
 
     @Test
     void allowsRenominationAfterPreviousNominationWasCancelled() {
-        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        JpaNativeQuery jdbc = mock(JpaNativeQuery.class);
         Long programId = 12L;
         String employeeId = "34";
         int previousYear = LocalDate.now().getYear() - 1;
@@ -81,8 +146,9 @@ class NominationsServiceTest {
                 eq(Boolean.class), eq(programId), eq(employeeId))).thenReturn(false);
         when(jdbc.queryForObject(contains("JOIN employees e"), eq(Boolean.class), eq(employeeId), eq(programId)))
                 .thenReturn(true);
-        when(jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class)).thenReturn(123L);
-        when(jdbc.query(contains("WHERE n.id = ?"), ArgumentMatchers.<RowMapper<NominationResponse>>any(), eq(123L)))
+        when(jdbc.insertAndReturnId(contains("INSERT INTO nominations"), eq(programId), eq(employeeId),
+                any(LocalDate.class), eq("PENDING"), isNull())).thenReturn(123L);
+        when(jdbc.query(contains("WHERE n.id = ?"), ArgumentMatchers.<NativeRowMapper<NominationResponse>>any(), eq(123L)))
                 .thenReturn(List.of(expected));
 
         NominationResponse result = new NominationsService(jdbc).create(
@@ -93,7 +159,7 @@ class NominationsServiceTest {
 
     @Test
     void preventsAnotherActiveNominationForTheSameEmployeeAndProgram() {
-        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        JpaNativeQuery jdbc = mock(JpaNativeQuery.class);
         Long programId = 12L;
         String employeeId = "34";
         when(jdbc.queryForObject(contains("existing.status"), eq(Boolean.class), eq(programId), eq(employeeId)))
@@ -107,7 +173,7 @@ class NominationsServiceTest {
 
     @Test
     void reportsAttendanceForSameProgramInPreviousCalendarYear() {
-        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        JpaNativeQuery jdbc = mock(JpaNativeQuery.class);
         Long programId = 12L;
         String employeeId = "34";
         int previousYear = LocalDate.now().getYear() - 1;
@@ -127,7 +193,7 @@ class NominationsServiceTest {
 
     @Test
     void doesNotReportPreviousAttendanceWhenNoPresentRecordExists() {
-        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        JpaNativeQuery jdbc = mock(JpaNativeQuery.class);
         Long programId = 12L;
         String employeeId = "34";
 
@@ -146,7 +212,7 @@ class NominationsServiceTest {
 
     @Test
     void preventsNominationIfEmployeeAlreadyAttendedSameProgram() {
-        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        JpaNativeQuery jdbc = mock(JpaNativeQuery.class);
         Long programId = 12L;
         String employeeId = "34";
         int previousYear = LocalDate.now().getYear() - 1;
@@ -164,7 +230,7 @@ class NominationsServiceTest {
 
     @Test
     void preventsNominationWhenEmployeeHasAttendanceDuringProgramDates() {
-        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        JpaNativeQuery jdbc = mock(JpaNativeQuery.class);
         Long programId = 12L;
         String employeeId = "34";
         int previousYear = LocalDate.now().getYear() - 1;
@@ -184,7 +250,7 @@ class NominationsServiceTest {
 
     @Test
     void preventsNominationWhenDesignationIsNotEligibleForProgram() {
-        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        JpaNativeQuery jdbc = mock(JpaNativeQuery.class);
         Long programId = 12L;
         String employeeId = "34";
         int previousYear = LocalDate.now().getYear() - 1;

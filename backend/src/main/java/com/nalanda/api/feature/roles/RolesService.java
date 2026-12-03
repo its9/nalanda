@@ -4,8 +4,9 @@ package com.nalanda.api.feature.roles;
 /* Business workflows for the roles feature; coordinates persistence and related services. */
 import java.util.List;
 
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+
+import com.nalanda.api.common.persistence.JpaNativeQuery;
 import jakarta.annotation.PostConstruct;
 
 import com.nalanda.api.common.ResourceNotFoundException;
@@ -13,9 +14,9 @@ import com.nalanda.api.common.ResourceNotFoundException;
 @Service
 public class RolesService {
 
-    private final JdbcTemplate jdbc;
+    private final JpaNativeQuery jdbc;
 
-    public RolesService(JdbcTemplate jdbc) {
+    public RolesService(JpaNativeQuery jdbc) {
         this.jdbc = jdbc;
     }
 

@@ -7,9 +7,9 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.sql.Timestamp;
 
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
+import com.nalanda.api.common.persistence.JpaNativeQuery;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -19,10 +19,10 @@ import jakarta.annotation.PostConstruct;
 @Service
 public class SettingsService {
 
-    private final JdbcTemplate jdbc;
+    private final JpaNativeQuery jdbc;
     private final ObjectMapper objectMapper;
 
-    public SettingsService(JdbcTemplate jdbc, ObjectMapper objectMapper) {
+    public SettingsService(JpaNativeQuery jdbc, ObjectMapper objectMapper) {
         this.jdbc = jdbc;
         this.objectMapper = objectMapper;
     }

@@ -6,17 +6,18 @@ import java.sql.Date;
 import java.time.LocalDate;
 import java.util.List;
 
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import com.nalanda.api.common.ResourceNotFoundException;
+import com.nalanda.api.common.persistence.JpaNativeQuery;
+import com.nalanda.api.common.persistence.NativeRow;
 
 @Service
 public class AttendanceService {
 
-    private final JdbcTemplate jdbc;
+    private final JpaNativeQuery jdbc;
 
-    public AttendanceService(JdbcTemplate jdbc) {
+    public AttendanceService(JpaNativeQuery jdbc) {
         this.jdbc = jdbc;
     }
 
@@ -28,7 +29,8 @@ public class AttendanceService {
                 FROM attendance a
                 JOIN programs p ON p.id = a.program_id
                 JOIN employees e ON e.employee_number = a.employee_id
-                LEFT JOIN units u ON u.id = e.unit_id
+                LEFT JOIN sbu s ON s.id = e.sbu_id
+                LEFT JOIN units u ON u.id = s.unit_id
                 ORDER BY a.attendance_date DESC, a.id DESC
                 """);
         return new AttendanceListResponse(items, items.size());
@@ -44,7 +46,9 @@ public class AttendanceService {
                        p.program_name, e.employee_number, e.employee_name, u.unit_name AS wing,
                        (SELECT GROUP_CONCAT(h.hall_name SEPARATOR ', ') FROM program_halls ph JOIN halls h ON h.id = ph.hall_id WHERE ph.program_id = a.program_id) AS hall, NULL AS gender
                 FROM attendance a JOIN programs p ON p.id = a.program_id
-                JOIN employees e ON e.employee_number = a.employee_id LEFT JOIN units u ON u.id = e.unit_id
+                JOIN employees e ON e.employee_number = a.employee_id
+                LEFT JOIN sbu s ON s.id = e.sbu_id
+                LEFT JOIN units u ON u.id = s.unit_id
                 WHERE a.id = ?
                 """, this::map, id).stream().findFirst()
                 .orElseThrow(() -> new ResourceNotFoundException("Attendance record not found: " + id));
@@ -84,7 +88,9 @@ public class AttendanceService {
                        p.program_name, e.employee_number, e.employee_name, u.unit_name AS wing,
                        (SELECT GROUP_CONCAT(h.hall_name SEPARATOR ', ') FROM program_halls ph JOIN halls h ON h.id = ph.hall_id WHERE ph.program_id = a.program_id) AS hall, NULL AS gender
                 FROM attendance a JOIN programs p ON p.id = a.program_id
-                JOIN employees e ON e.employee_number = a.employee_id LEFT JOIN units u ON u.id = e.unit_id
+                JOIN employees e ON e.employee_number = a.employee_id
+                LEFT JOIN sbu s ON s.id = e.sbu_id
+                LEFT JOIN units u ON u.id = s.unit_id
                 WHERE a.program_id = ? ORDER BY a.attendance_date DESC, a.id DESC
                 """, programId), count(programId));
     }
@@ -95,7 +101,9 @@ public class AttendanceService {
                        p.program_name, e.employee_number, e.employee_name, u.unit_name AS wing,
                        (SELECT GROUP_CONCAT(h.hall_name SEPARATOR ', ') FROM program_halls ph JOIN halls h ON h.id = ph.hall_id WHERE ph.program_id = a.program_id) AS hall, NULL AS gender
                 FROM attendance a JOIN programs p ON p.id = a.program_id
-                JOIN employees e ON e.employee_number = a.employee_id LEFT JOIN units u ON u.id = e.unit_id
+                JOIN employees e ON e.employee_number = a.employee_id
+                LEFT JOIN sbu s ON s.id = e.sbu_id
+                LEFT JOIN units u ON u.id = s.unit_id
                 WHERE a.employee_id = ? ORDER BY a.attendance_date DESC, a.id DESC
                 """, employeeId);
         return new AttendanceListResponse(items, items.size());
@@ -117,7 +125,8 @@ public class AttendanceService {
                        e.employee_number, e.employee_name, u.unit_name, NULL, NULL
                 FROM nominations n JOIN employees e ON e.employee_number = n.employee_id
                 JOIN programs p ON p.id = n.program_id
-                LEFT JOIN units u ON u.id = e.unit_id
+                LEFT JOIN sbu s ON s.id = e.sbu_id
+                LEFT JOIN units u ON u.id = s.unit_id
                 WHERE e.employee_number = ? AND n.status IN ('PENDING', 'NOMINATED', 'APPROVED')
                 ORDER BY p.start_date DESC, p.program_name
                 """, this::map, employeeNumber);
@@ -132,7 +141,8 @@ public class AttendanceService {
                 FROM nominations n
                 JOIN employees e ON e.employee_number = n.employee_id
                 JOIN programs p ON p.id = n.program_id
-                LEFT JOIN units u ON u.id = e.unit_id
+                LEFT JOIN sbu s ON s.id = e.sbu_id
+                LEFT JOIN units u ON u.id = s.unit_id
                 LEFT JOIN attendance a ON a.program_id = n.program_id
                     AND a.employee_id = n.employee_id AND a.attendance_date = ?
                 WHERE n.program_id = ? AND n.status IN ('PENDING', 'NOMINATED', 'APPROVED')
@@ -149,7 +159,7 @@ public class AttendanceService {
         return jdbc.queryForObject("SELECT COUNT(*) FROM attendance WHERE program_id = ?", Long.class, programId);
     }
 
-    private AttendanceResponse map(java.sql.ResultSet result, int row) throws java.sql.SQLException {
+    private AttendanceResponse map(NativeRow result, int row) {
         Date date = result.getDate(4);
         return new AttendanceResponse(result.getLong(1), result.getLong(2), result.getString(3),
                 date == null ? null : date.toLocalDate(), result.getString(5), result.getString(7),

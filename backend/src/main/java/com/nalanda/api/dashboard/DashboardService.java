@@ -4,15 +4,16 @@ package com.nalanda.api.dashboard;
 /* Business workflows for the dashboard service feature; coordinates persistence and related services. */
 import java.util.List;
 
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+
+import com.nalanda.api.common.persistence.JpaNativeQuery;
 
 @Service
 public class DashboardService {
 
-    private final JdbcTemplate jdbc;
+    private final JpaNativeQuery jdbc;
 
-    public DashboardService(JdbcTemplate jdbc) {
+    public DashboardService(JpaNativeQuery jdbc) {
         this.jdbc = jdbc;
     }
 
@@ -55,7 +56,14 @@ public class DashboardService {
 
     public DashboardController.ChartData employees() {
         List<String> labels = jdbc.query("SELECT unit_name FROM units ORDER BY id", (result, row) -> result.getString(1));
-        List<Number> values = jdbc.query("SELECT u.unit_name, COUNT(e.employee_number) FROM units u LEFT JOIN employees e ON e.unit_id = u.id GROUP BY u.id, u.unit_name ORDER BY u.id",
+        List<Number> values = jdbc.query("""
+                SELECT u.unit_name, COUNT(e.employee_number)
+                FROM units u
+                LEFT JOIN sbu s ON s.unit_id = u.id
+                LEFT JOIN employees e ON e.sbu_id = s.id
+                GROUP BY u.id, u.unit_name
+                ORDER BY u.id
+                """,
                 (result, row) -> result.getInt(2));
         return chart(labels, values);
     }

@@ -35,7 +35,7 @@ public class ExcelService {
     private static final Map<String, String[]> TEMPLATE_HEADERS = new LinkedHashMap<>();
 
     static {
-        TEMPLATE_HEADERS.put("employees", new String[] {"employeeId", "name", "department", "wing", "email", "phone"});
+        TEMPLATE_HEADERS.put("employees", new String[] {"employeeId", "name", "sbu", "unit", "email", "phone"});
         TEMPLATE_HEADERS.put("programs", PROGRAM_HEADERS);
         TEMPLATE_HEADERS.put("nominations", new String[] {"nominationId", "programId", "employeeId", "status", "remarks"});
         TEMPLATE_HEADERS.put("attendance", new String[] {"programId", "employeeId", "date", "status", "hours"});

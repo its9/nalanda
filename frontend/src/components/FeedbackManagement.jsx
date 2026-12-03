@@ -44,7 +44,7 @@ function FeedbackManagement() {
           programId: item.programId ?? item.program_id ?? item.program?.id ?? item.programId,
           programName: item.programName || programMap.get(String(item.programId ?? item.program_id ?? item.program?.id)) || `Program ${item.programId ?? item.program_id ?? index + 1}`,
           employeeName: item.employeeName || item.employee?.name || item.employeeId || 'Employee',
-          department: item.department || item.employee?.department || 'Production',
+          sbu: item.sbu || item.employee?.sbu || 'Production',
           type: item.type || (item.programType || 'Internal'),
           rating: Number(item.rating ?? item.overallRating ?? item.contentRating ?? 4),
           comments: item.comments || 'No comments provided.',
@@ -328,8 +328,8 @@ function FeedbackManagement() {
                       <strong>{selectedRow.programName}</strong>
                       <span>Employee Name</span>
                       <strong>{selectedRow.employeeName}</strong>
-                      <span>Department</span>
-                      <strong>{selectedRow.department}</strong>
+                      <span>SBU</span>
+                      <strong>{selectedRow.sbu}</strong>
                       <span>Feedback Type</span>
                       <strong>{selectedRow.type}</strong>
                       <span>Date</span>

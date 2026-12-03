@@ -2,25 +2,22 @@ package com.nalanda.api.feature.feedback;
 
 
 /* Business workflows for the feedback feature; coordinates persistence and related services. */
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
 
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.support.GeneratedKeyHolder;
-import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Service;
 
 import com.nalanda.api.common.ResourceNotFoundException;
+import com.nalanda.api.common.persistence.JpaNativeQuery;
+import com.nalanda.api.common.persistence.NativeRow;
 
 @Service
 public class FeedbackService {
 
-    private final JdbcTemplate jdbc;
+    private final JpaNativeQuery jdbc;
 
-    public FeedbackService(JdbcTemplate jdbc) {
+    public FeedbackService(JpaNativeQuery jdbc) {
         this.jdbc = jdbc;
     }
 
@@ -47,20 +44,9 @@ public class FeedbackService {
             throw new IllegalArgumentException("Feedback already exists for this employee and program");
         }
 
-        KeyHolder keyHolder = new GeneratedKeyHolder();
-        jdbc.update(connection -> {
-            var statement = connection.prepareStatement(
-                    "INSERT INTO feedback (program_id, employee_id, rating, comments, feedback_date) VALUES (?, ?, ?, ?, ?)",
-                    new String[] { "id" });
-            statement.setLong(1, programId);
-            statement.setString(2, employeeId);
-            statement.setInt(3, rating);
-            statement.setString(4, request.comments());
-            statement.setDate(5, java.sql.Date.valueOf(feedbackDate));
-            return statement;
-        }, keyHolder);
-
-        Long id = keyHolder.getKey() == null ? null : keyHolder.getKey().longValue();
+        Long id = jdbc.insertAndReturnId(
+                "INSERT INTO feedback (program_id, employee_id, rating, comments, feedback_date) VALUES (?, ?, ?, ?, ?)",
+                programId, employeeId, rating, request.comments(), feedbackDate);
         if (id == null) {
             throw new IllegalStateException("Failed to create feedback record");
         }
@@ -109,17 +95,16 @@ public class FeedbackService {
     }
 
     private String selectSql() {
-        return "SELECT f.id, f.program_id, p.program_name, e.employee_name, d.dept_name, pt.type_name AS program_type, " +
+        return "SELECT f.id, f.program_id, p.program_name, e.employee_name, e.sbu, pt.type_name AS program_type, " +
                 "f.rating, f.comments, 'REVIEWED' AS status, f.feedback_date, " +
                 "f.rating AS content_rating, f.rating AS faculty_rating, f.rating AS facility_rating, f.rating AS overall_rating " +
                 "FROM feedback f " +
                 "JOIN programs p ON p.id = f.program_id " +
                 "JOIN employees e ON e.employee_number = f.employee_id " +
-                "JOIN departments d ON d.id = e.department_id " +
                 "JOIN program_types pt ON pt.id = p.program_type_id";
     }
 
-    private FeedbackResponse map(ResultSet result, int rowNumber) throws SQLException {
+    private FeedbackResponse map(NativeRow result, int rowNumber) {
         double rating = result.getDouble("rating");
         double overall = rating;
         double content = result.getDouble("content_rating");
@@ -130,7 +115,7 @@ public class FeedbackService {
                 String.valueOf(result.getLong("program_id")),
                 result.getString("program_name"),
                 result.getString("employee_name"),
-                result.getString("dept_name"),
+                result.getString("sbu"),
                 result.getString("program_type"),
                 result.getInt("rating"),
                 result.getString("comments"),

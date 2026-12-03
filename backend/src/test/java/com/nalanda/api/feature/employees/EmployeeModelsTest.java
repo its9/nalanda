@@ -35,7 +35,7 @@ class EmployeeModelsTest {
 
     @Test
     void acceptsBelAndPersonalEmailsAndNumericContactFields() {
-        EmployeeRequest request = new EmployeeRequest("00123", "Employee", "Quality Wing", "Quality", "Quality Wing",
+        EmployeeRequest request = new EmployeeRequest("00123", "Employee", "Quality SBU", "Quality Wing",
                 "employee@bel.co.in", "personal@example.com", "0123456789", "1234", null, null, "ACTIVE");
 
         assertTrue(validator.validate(request).isEmpty());
@@ -43,15 +43,24 @@ class EmployeeModelsTest {
 
     @Test
     void allowsPersonalEmailToBeOmitted() {
-        EmployeeRequest request = new EmployeeRequest("00123", "Employee", null, "Quality", "Quality Wing",
+        EmployeeRequest request = new EmployeeRequest("00123", "Employee", "Quality SBU", "Quality Wing",
                 "employee@bel.co.in", null, "0123456789", "1234", null, null, "ACTIVE");
 
         assertTrue(validator.validate(request).isEmpty());
     }
 
     @Test
+    void requiresSbu() {
+        EmployeeRequest request = new EmployeeRequest("00123", "Employee", " ", "Quality Wing",
+                "employee@bel.co.in", null, "0123456789", "1234", null, null, "ACTIVE");
+
+        assertTrue(validator.validate(request).stream()
+                .anyMatch(violation -> violation.getPropertyPath().toString().equals("sbuCode")));
+    }
+
+    @Test
     void rejectsNonBelEmailAndNonNumericEmployeeAndPhoneNumbers() {
-        EmployeeRequest request = new EmployeeRequest("EMP123", "Employee", null, "Quality", "Quality Wing",
+        EmployeeRequest request = new EmployeeRequest("EMP123", "Employee", "Quality SBU", "Quality Wing",
                 "employee@example.com", "not-an-email", "123ABC", "12-34", null, null, "ACTIVE");
         Set<String> invalidFields = validator.validate(request).stream()
                 .map(violation -> violation.getPropertyPath().toString())
@@ -67,7 +76,7 @@ class EmployeeModelsTest {
 
     @Test
     void normalizesDesignationToUppercase() {
-        EmployeeRequest request = new EmployeeRequest("123", "Employee", null, "Quality", "Quality Wing",
+        EmployeeRequest request = new EmployeeRequest("123", "Employee", "Quality SBU", "Quality Wing",
                 "employee@bel.co.in", null, "0123456789", "1234", "agm", null, "ACTIVE");
 
         assertEquals("AGM", request.designation());
@@ -75,7 +84,7 @@ class EmployeeModelsTest {
 
     @Test
     void serializesBelEmailThroughLegacyEmailProperty() throws Exception {
-        EmployeeResponse response = new EmployeeResponse("123", "Employee", "Quality Wing", "Quality", "Quality Wing",
+        EmployeeResponse response = new EmployeeResponse("123", "Employee", "Quality SBU", "QUALITY", "Quality Wing",
                 "employee@bel.co.in", "personal@example.com", "0123456789", "1234", null, null, "ACTIVE");
 
         String json = new ObjectMapper().writeValueAsString(response);
@@ -85,5 +94,6 @@ class EmployeeModelsTest {
         assertTrue(json.contains("\"email\":\"employee@bel.co.in\""));
         assertTrue(json.contains("\"belEmail\":\"employee@bel.co.in\""));
         assertTrue(json.contains("\"personalEmail\":\"personal@example.com\""));
+        assertTrue(json.contains("\"sbuCode\":\"QUALITY\""));
     }
 }

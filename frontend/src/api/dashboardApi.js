@@ -39,7 +39,7 @@ export function getServerTime() {
 
 export async function getEmployees(filters = {}) {
   const query = new URLSearchParams()
-  if (filters.department) query.set('department', filters.department)
+  if (filters.sbu) query.set('sbu', filters.sbu)
   if (filters.unit) query.set('unit', filters.unit)
   const suffix = query.toString() ? `?${query.toString()}` : ''
   return request(`/employees${suffix}`)
@@ -53,33 +53,33 @@ export function getEmployeeTrainingHistory(employeeId) {
   return request(`/employees/${encodeURIComponent(employeeId)}/training-history`)
 }
 
-async function departmentRequest(path, method = 'GET', department) {
+async function sbuRequest(path, method = 'GET', sbu) {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     method,
-    headers: department ? { 'Content-Type': 'application/json' } : undefined,
-    body: department ? JSON.stringify(department) : undefined,
+    headers: sbu ? { 'Content-Type': 'application/json' } : undefined,
+    body: sbu ? JSON.stringify(sbu) : undefined,
   })
   const result = await response.json().catch(() => ({}))
   if (!response.ok) {
-    throw new Error(result.message || `Department request failed: ${response.status}`)
+    throw new Error(result.message || `SBU request failed: ${response.status}`)
   }
   return result
 }
 
-export function getDepartments() {
-  return departmentRequest('/departments')
+export function getSbus() {
+  return sbuRequest('/sbus')
 }
 
-export function createDepartment(department) {
-  return departmentRequest('/departments', 'POST', department)
+export function createSbu(sbu) {
+  return sbuRequest('/sbus', 'POST', sbu)
 }
 
-export function updateDepartment(id, department) {
-  return departmentRequest(`/departments/${encodeURIComponent(id)}`, 'PUT', department)
+export function updateSbu(id, sbu) {
+  return sbuRequest(`/sbus/${encodeURIComponent(id)}`, 'PUT', sbu)
 }
 
-export function deleteDepartment(id) {
-  return departmentRequest(`/departments/${encodeURIComponent(id)}`, 'DELETE')
+export function deleteSbu(id) {
+  return sbuRequest(`/sbus/${encodeURIComponent(id)}`, 'DELETE')
 }
 
 export function getResource(path) {

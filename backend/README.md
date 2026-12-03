@@ -20,11 +20,51 @@ MySQL connection settings are available in `application.yml` and `application-my
 DB_USERNAME=root DB_PASSWORD= mvn spring-boot:run -Dspring-boot.run.profiles=mysql
 ```
 
-The schema scripts are ready for the database, while feature services are still being migrated from in-memory storage to repositories.
+The backend uses a separate database named `nalanda_training_management` by default; it does not point at the old `bel_training_management` database. Create the new database and apply its schema scripts with:
+
+```bash
+mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS nalanda_training_management"
+{
+	for file in src/main/resources/db/*.sql; do
+		case "$file" in *25_faculty_photo.sql|*27_employee_sbu.sql|*29_employee_number_primary_key.sql|*31_nominations_allow_cancelled_renomination.sql|*32_employee_department_to_sbu.sql|*33_employee_sbu_reference.sql|*34_drop_departments.sql) continue ;; esac
+		cat "$file"
+		printf '\n'
+	done
+} | mysql -u root -p nalanda_training_management
+```
+
+Set `DB_URL` only when intentionally connecting to a different database. The ordered schema scripts are the source of truth for database creation and upgrades.
+Skip `25_faculty_photo.sql` for fresh databases because `10_faculty.sql` already creates those photo columns; that migration is only for older databases missing them.
+If schema loading stops partway through, resume from the first unapplied script instead of rerunning the full loop against tables that already exist.
+
+To copy rows from the old database after the new schema is loaded, first ensure the target tables are empty and back up the source. This copies data only and leaves `bel_training_management` unchanged:
+
+```bash
+set -o pipefail
+mysqldump -u root -p --single-transaction --no-create-info --skip-triggers --skip-add-locks --complete-insert bel_training_management \
+	| mysql -u root -p --init-command="SET FOREIGN_KEY_CHECKS=0" nalanda_training_management
+```
+
+The command prompts for the MySQL password for both connections. If the source and target schemas differ, resolve the schema mismatch before importing.
+
+### Optional local demo data
+
+After creating the schema, optionally insert repeatable placeholder rows across all tables with:
+
+```bash
+mysql -u root -p nalanda_training_management < src/main/resources/demo-data.sql
+```
+
+The script does not delete or update existing rows and can be run again safely. It creates an inactive demo user; development-mode authentication is stubbed and does not validate this record's password. The referenced document, report, backup, and folder paths are placeholders and no files are created. Do not apply demo data to a production database.
+
+Database access uses Hibernate through JPA `EntityManager` native queries, preserving the existing SQL operations. All 25 schema tables have separate entity mappings in `com.nalanda.api.entity`; DTOs and feature services remain in their feature packages. Hibernate schema generation is disabled so deployments continue to use the SQL scripts in `src/main/resources/db/`.
 
 Employee records have separate BEL and personal email fields. Run `26_employee_emails.sql` once on an existing database before restarting the API; it adds the fields and classifies existing employee emails by whether they end in `@bel.co.in`. Fresh databases receive the migration when the ordered SQL files are applied.
+Run `35_unique_employee_bel_email.sql` once on an existing database to enforce BEL email uniqueness. Resolve any existing duplicate BEL emails before applying it; MySQL's case-insensitive column collation also prevents duplicates that differ only by letter case.
 
-Employee records also have an optional SBU field, selected from the active Unit options. Run `27_employee_sbu.sql` once on an existing database before restarting the API.
+Employee records require an SBU value. Run `27_employee_sbu.sql` once on an existing database if the `sbu` column is not already present.
+
+Employees reference an SBU record, which belongs to a Unit; the Unit is derived from that SBU. Department management and the `departments` table are no longer part of the current schema. For a legacy database, back it up, apply `27_employee_sbu.sql` if the legacy SBU text column is missing, then apply `32_employee_department_to_sbu.sql` and `33_employee_sbu_reference.sql` once each to migrate employee references before applying `34_drop_departments.sql`. The employee migrations preserve SBU names and replace the old employee department/unit/text fields with `employees.sbu_id`. Fresh databases already use the SBU reference directly and do not need these migrations.
 
 Employee numbers are stored as `BIGINT UNSIGNED` and are the employees table's primary key. Numeric storage does not preserve leading zeros. For an existing database, back it up and apply `29_employee_number_primary_key.sql` once before deploying this version. The migration converts employee references in users, nominations, attendance, feedback, and test results, then removes `employees.id`; deploy the backend and frontend together because employee API paths now use employee numbers. Do not run this migration against a fresh schema.
 
@@ -32,39 +72,32 @@ Programs can optionally restrict nominations to selected employee designations. 
 
 Cancelled nominations remain in the history and employees can be nominated again for the same program. Apply `31_nominations_allow_cancelled_renomination.sql` once to an existing database before deploying this version; fresh databases receive the updated constraint from `14_nominations.sql`.
 
-To create the schema directly with MySQL:
-
-```bash
-for file in src/main/resources/db/*.sql; do
-	case "$file" in *29_employee_number_primary_key.sql|*31_nominations_allow_cancelled_renomination.sql) continue ;; esac
-	mysql -u root bel_training_management < "$file"
-done
-```
-
 ## Feature-based structure
 
-Each API module lives in its own package under `src/main/java/com/nalanda/api/feature`:
+API controllers, services, repositories, DTOs, and tests are organized under `src/main/java/com/nalanda/api/feature`. JPA entity mappings live separately under `src/main/java/com/nalanda/api/entity`:
 
 ```text
-feature/
-├── employees/
-│   ├── EmployeesController.java
-│   ├── EmployeesService.java
-│   ├── EmployeesRepository.java
-│   └── EmployeesEntity.java
-├── programs/
-├── attendance/
-├── nominations/
-└── ...
+com/nalanda/api/
+├── entity/
+│   ├── EmployeeEntity.java
+│   └── ...
+└── feature/
+    ├── employees/
+    │   ├── EmployeesController.java
+    │   ├── EmployeesService.java
+    │   └── EmployeesRepository.java
+    ├── programs/
+    ├── attendance/
+    └── nominations/
 ```
 
-Add a module's controller, service, repository, entity, DTOs, and tests inside that module's folder. Shared error handling and response types belong in `common/`.
+Add a module's controller, service, repository, DTOs, and tests inside that module's feature folder. Keep persistence entities in the separate `entity/` package. Shared error handling and response types belong in `common/`.
 
 The application follows MVC for REST APIs:
 
 - `Controller`: maps HTTP requests and delegates to the service.
 - `Service`: contains feature business logic and coordinates repositories.
-- `Model`: contains feature entities and request/response DTOs.
+- `Model`: contains request/response DTOs; JPA entities live in the separate `entity/` package.
 - `Repository`: contains persistence access for the feature.
 - `common/`: contains cross-feature error handling and shared response types.
 
@@ -96,8 +129,8 @@ The application follows MVC for REST APIs:
 - `DELETE /api/employees/{employeeId}`
 - `GET /api/employees/search?name=Arun`
 - `GET /api/employees/search?employeeId=EMP1001`
-- `GET /api/employees?department=QUALITY`
-- `GET /api/employees?wing=QUALITY`
+- `GET /api/employees?sbu=QUALITY`
+- `GET /api/employees?unit=QUALITY`
 - `GET /api/employees/{employeeId}/programs`
 - `GET /api/employees/{employeeId}/nominations`
 - `GET /api/employees/{employeeId}/attendance`
@@ -106,12 +139,11 @@ The application follows MVC for REST APIs:
 - `POST /api/employees/import`
 - `GET /api/employees/export`
 - `GET /api/employees/template`
-- `GET /api/departments`
-- `GET /api/departments/{id}`
-- `POST /api/departments`
-- `PUT /api/departments/{id}`
-- `DELETE /api/departments/{id}`
-- `GET /api/departments/{id}/employees`
+- `GET /api/sbus`
+- `GET /api/sbus/{id}`
+- `POST /api/sbus`
+- `PUT /api/sbus/{id}`
+- `DELETE /api/sbus/{id}`
 - `GET /api/wings`
 - `GET /api/wings/{id}`
 - `POST /api/wings`
@@ -136,7 +168,6 @@ The application follows MVC for REST APIs:
 - `PUT /api/programs/{id}/cancel`
 - `PUT /api/programs/{id}/postpone`
 - `GET /api/employees`
-- `GET /api/departments`
 - `GET /api/wings`
 - `GET /api/programs`
 - `GET /api/nominations`

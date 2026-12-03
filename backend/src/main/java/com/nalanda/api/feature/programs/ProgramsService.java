@@ -9,10 +9,10 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import com.nalanda.api.common.ResourceNotFoundException;
+import com.nalanda.api.common.persistence.JpaNativeQuery;
 import com.nalanda.api.feature.attendance.AttendanceListResponse;
 import com.nalanda.api.feature.attendance.AttendanceService;
 import com.nalanda.api.feature.documents.DocumentListResponse;
@@ -29,10 +29,10 @@ public class ProgramsService {
     private final NominationsService nominationsService;
     private final DocumentsService documentsService;
     private final FeedbackService feedbackService;
-    private final JdbcTemplate jdbc;
+    private final JpaNativeQuery jdbc;
 
     public ProgramsService(ProgramsRepository repository, AttendanceService attendanceService, NominationsService nominationsService,
-                           DocumentsService documentsService, FeedbackService feedbackService, JdbcTemplate jdbc) {
+                           DocumentsService documentsService, FeedbackService feedbackService, JpaNativeQuery jdbc) {
         this.repository = repository;
         this.attendanceService = attendanceService;
         this.nominationsService = nominationsService;
@@ -44,6 +44,10 @@ public class ProgramsService {
     public ProgramListResponse list(String unit, String type, String status, Integer year, Integer month) {
         List<ProgramResponse> items = repository.list(unit, type, status, year, month);
         return new ProgramListResponse(items, items.size());
+    }
+
+    public List<String> types() {
+        return repository.types();
     }
 
     public List<ProgramImportRow> exportRows() {

@@ -24,7 +24,7 @@ record FeedbackRequest(
         LocalDate feedbackDate) {
 }
 
-record FeedbackResponse(Long id, String programId, String programName, String employeeName, String department,
+record FeedbackResponse(Long id, String programId, String programName, String employeeName, String sbu,
                         String type, Integer rating, String comments, String status, LocalDate feedbackDate,
                         double contentRating, double facultyRating, double facilityRating, double overallRating) {
 }

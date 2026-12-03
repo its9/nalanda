@@ -44,10 +44,11 @@ record NominationEmployeeEligibility(
         String unit,
         String designation,
         boolean eligible,
-        Integer attendedYear) {
+        Integer attendedYear,
+        String eligibilityReason) {
 }
 
-record NominationBulkResponse(int created, String message) {
+record NominationBulkResponse(int created, int updated, String message) {
 }
 
 record PreviousAttendanceResponse(boolean alreadyAttendedPreviousYear, String message) {

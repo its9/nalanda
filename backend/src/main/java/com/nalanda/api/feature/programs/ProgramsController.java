@@ -40,6 +40,11 @@ public class ProgramsController {
         return service.list(unit, type, status, year, month);
     }
 
+    @GetMapping("/types")
+    public List<String> types() {
+        return service.types();
+    }
+
     @GetMapping("/{id}")
     public ProgramResponse get(@PathVariable Long id) {
         return service.get(id);

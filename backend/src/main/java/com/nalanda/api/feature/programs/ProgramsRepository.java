@@ -2,28 +2,31 @@ package com.nalanda.api.feature.programs;
 
 
 /* Database queries and row mapping for the programs feature. */
-import java.sql.PreparedStatement;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.support.GeneratedKeyHolder;
-import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.nalanda.api.common.ResourceNotFoundException;
+import com.nalanda.api.common.persistence.JpaNativeQuery;
+import com.nalanda.api.common.persistence.NativeRow;
 
 @Repository
 public class ProgramsRepository {
 
-    private final JdbcTemplate jdbc;
+    private final JpaNativeQuery jdbc;
 
-    public ProgramsRepository(JdbcTemplate jdbc) {
+    public ProgramsRepository(JpaNativeQuery jdbc) {
         this.jdbc = jdbc;
+    }
+
+    public List<String> types() {
+        return jdbc.query("SELECT type_name FROM program_types ORDER BY type_name",
+                (result, row) -> result.getString("type_name"));
     }
 
     public List<ProgramResponse> list(String unit, String type, String status, Integer year, Integer month) {
@@ -51,25 +54,11 @@ public class ProgramsRepository {
         Long programTypeId = findProgramTypeId(request.type());
         LocalDate startDate = scheduleDate(request.startDate(), request.endDate(), request.status(), true);
         LocalDate endDate = scheduleDate(request.startDate(), request.endDate(), request.status(), false);
-        int programDays = calculateDays(startDate, endDate);
-        KeyHolder keyHolder = new GeneratedKeyHolder();
-        jdbc.update(connection -> {
-            PreparedStatement statement = connection.prepareStatement(
+        int programDays = resolveProgramDays(startDate, endDate, request.programDays());
+        Long id = jdbc.insertAndReturnId(
                 "INSERT INTO programs (batch_number, program_code, program_name, description, program_type_id, start_date, end_date, num_days, total_hours, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    new String[] { "id" });
-            statement.setString(1, request.batchNumber());
-            statement.setString(2, request.code());
-            statement.setString(3, request.name());
-            statement.setString(4, request.coordinator());
-            statement.setLong(5, programTypeId);
-            setDate(statement, 6, startDate);
-            setDate(statement, 7, endDate);
-            statement.setInt(8, programDays);
-            statement.setInt(9, programDays * request.hoursPerDay());
-            statement.setString(10, request.status());
-            return statement;
-        }, keyHolder);
-        Long id = keyHolder.getKey().longValue();
+                request.batchNumber(), request.code(), request.name(), request.coordinator(), programTypeId,
+                startDate, endDate, programDays, programDays * request.hoursPerDay(), request.status());
         syncHall(id, request.hall(), startDate, endDate);
         saveEligibleDesignations(id, request.eligibleDesignations());
         return findById(id).orElseThrow();
@@ -81,11 +70,11 @@ public class ProgramsRepository {
         Long programTypeId = findProgramTypeId(request.type());
         LocalDate startDate = scheduleDate(request.startDate(), request.endDate(), request.status(), true);
         LocalDate endDate = scheduleDate(request.startDate(), request.endDate(), request.status(), false);
-        int programDays = calculateDays(startDate, endDate);
+        int programDays = resolveProgramDays(startDate, endDate, request.programDays());
         jdbc.update("UPDATE programs SET batch_number = ?, program_code = ?, program_name = ?, description = ?, program_type_id = ?, start_date = ?, end_date = ?, num_days = ?, total_hours = ?, status = ? WHERE id = ?",
             request.batchNumber(), request.code(), request.name(), request.coordinator(), programTypeId,
-                startDate == null ? null : java.sql.Date.valueOf(startDate),
-                endDate == null ? null : java.sql.Date.valueOf(endDate),
+                startDate,
+                endDate,
                 programDays, programDays * request.hoursPerDay(), request.status(), id);
         syncHall(id, request.hall(), startDate, endDate);
         saveEligibleDesignations(id, request.eligibleDesignations());
@@ -118,7 +107,6 @@ public class ProgramsRepository {
                             WHEN p.start_date IS NOT NULL AND p.end_date IS NOT NULL AND CURRENT_DATE BETWEEN p.start_date AND p.end_date THEN 'ONGOING'
                             WHEN p.status IN ('SCHEDULED', 'ONGOING') THEN 'SCHEDULED'
                             ELSE p.status END AS effective_status,
-                       YEAR(p.start_date) AS program_year, MONTH(p.start_date) AS program_month,
                        p.num_days, p.total_hours, p.start_date, p.end_date, h.hall_name AS hall_name,
                        COALESCE((SELECT GROUP_CONCAT(pd.designation ORDER BY pd.designation SEPARATOR ',')
                                  FROM program_eligible_designations pd WHERE pd.program_id = p.id), '')
@@ -130,9 +118,10 @@ public class ProgramsRepository {
                 """;
     }
 
-    private ProgramResponse map(java.sql.ResultSet result, int rowNumber) throws java.sql.SQLException {
+    private ProgramResponse map(NativeRow result, int rowNumber) {
         int programDays = result.getInt("num_days");
-        double totalHours = result.getBigDecimal("total_hours").doubleValue();
+        var storedTotalHours = result.getBigDecimal("total_hours");
+        double totalHours = storedTotalHours == null ? 0 : storedTotalHours.doubleValue();
         java.sql.Date startSqlDate = result.getDate("start_date");
         java.sql.Date endSqlDate = result.getDate("end_date");
         LocalDate startDate = startSqlDate == null ? null : startSqlDate.toLocalDate();
@@ -143,7 +132,7 @@ public class ProgramsRepository {
                 : List.of(storedDesignations.split(","));
         return new ProgramResponse(result.getLong("id"), result.getString("batch_number"), result.getString("program_code"), result.getString("program_name"), result.getString("description"),
             null, result.getString("hall_name"), result.getString("program_type"), result.getString("effective_status"),
-            startDate == null ? null : result.getInt("program_year"), startDate == null ? null : result.getInt("program_month"), programDays,
+            startDate == null ? null : startDate.getYear(), startDate == null ? null : startDate.getMonthValue(), programDays,
             programDays == 0 ? 0 : (int) Math.round(totalHours / programDays),
             startDate, endDate, eligibleDesignations);
     }
@@ -187,13 +176,12 @@ public class ProgramsRepository {
                 WHERE ph.hall_id = ? AND ph.program_id <> ?
                   AND p.status IN ('SCHEDULED', 'ONGOING')
                   AND ph.from_date <= ? AND ph.to_date >= ?
-                """, Integer.class, hallId, programId, java.sql.Date.valueOf(endDate), java.sql.Date.valueOf(startDate)) > 0) {
+                """, Integer.class, hallId, programId, endDate, startDate) > 0) {
             throw new IllegalArgumentException("The selected hall is not available for the selected dates");
         }
         jdbc.update("DELETE FROM program_halls WHERE program_id = ?", programId);
         jdbc.update("INSERT INTO program_halls (program_id, hall_id, from_date, to_date) VALUES (?, ?, ?, ?)",
-                programId, hallId, startDate == null ? null : java.sql.Date.valueOf(startDate),
-                endDate == null ? null : java.sql.Date.valueOf(endDate));
+                programId, hallId, startDate, endDate);
     }
 
     private LocalDate scheduleDate(LocalDate startDate, LocalDate endDate, String status, boolean start) {
@@ -211,8 +199,9 @@ public class ProgramsRepository {
         return startDate == null ? 0 : (int) java.time.temporal.ChronoUnit.DAYS.between(startDate, endDate) + 1;
     }
 
-    private void setDate(PreparedStatement statement, int index, LocalDate date) throws java.sql.SQLException {
-        if (date == null) statement.setNull(index, java.sql.Types.DATE);
-        else statement.setDate(index, java.sql.Date.valueOf(date));
+    private int resolveProgramDays(LocalDate startDate, LocalDate endDate, Integer requestedDays) {
+        int dateBasedDays = calculateDays(startDate, endDate);
+        return dateBasedDays > 0 ? dateBasedDays : requestedDays == null ? 0 : requestedDays;
     }
+
 }

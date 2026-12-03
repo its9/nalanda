@@ -2,21 +2,20 @@ package com.nalanda.api.feature.halls;
 
 
 /* Database queries and row mapping for the halls feature. */
-import java.sql.ResultSet;
 import java.util.List;
 import java.util.Optional;
 
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.support.GeneratedKeyHolder;
-import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Repository;
+
+import com.nalanda.api.common.persistence.JpaNativeQuery;
+import com.nalanda.api.common.persistence.NativeRow;
 
 @Repository
 public class HallsRepository {
 
-    private final JdbcTemplate jdbc;
+    private final JpaNativeQuery jdbc;
 
-    public HallsRepository(JdbcTemplate jdbc) {
+    public HallsRepository(JpaNativeQuery jdbc) {
         this.jdbc = jdbc;
         ensureLocationColumn();
     }
@@ -45,21 +44,11 @@ public class HallsRepository {
     }
 
     public HallResponse create(HallRequest request, byte[] photoData, String photoContentType) {
-        KeyHolder keyHolder = new GeneratedKeyHolder();
-        jdbc.update(connection -> {
-            var statement = connection.prepareStatement(
-                    "INSERT INTO halls (hall_name, capacity, location, facilities, photo_data, photo_content_type, status) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    new String[] { "id" });
-            statement.setString(1, request.name());
-            statement.setInt(2, request.capacity());
-            statement.setString(3, request.location());
-            statement.setString(4, request.facilities());
-            statement.setBytes(5, photoData);
-            statement.setString(6, photoContentType);
-            statement.setString(7, "AVAILABLE");
-            return statement;
-        }, keyHolder);
-        return findById(keyHolder.getKey().longValue()).orElseThrow();
+        Long id = jdbc.insertAndReturnId(
+                "INSERT INTO halls (hall_name, capacity, location, facilities, photo_data, photo_content_type, status) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                request.name(), request.capacity(), request.location(), request.facilities(),
+                photoData, photoContentType, "AVAILABLE");
+        return findById(id).orElseThrow();
     }
 
     public HallResponse update(Long id, HallRequest request) {
@@ -83,7 +72,7 @@ public class HallsRepository {
                 .stream().findFirst();
     }
 
-    private HallResponse map(ResultSet result, int rowNumber) throws java.sql.SQLException {
+    private HallResponse map(NativeRow result, int rowNumber) {
         Long id = result.getLong("id");
         String contentType = result.getString("photo_content_type");
         return new HallResponse(id, result.getString("hall_name"), result.getInt("capacity"),

@@ -4,17 +4,17 @@ package com.nalanda.api.feature.users;
 /* Business workflows for the users feature; coordinates persistence and related services. */
 import java.util.List;
 
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import com.nalanda.api.common.ResourceNotFoundException;
+import com.nalanda.api.common.persistence.JpaNativeQuery;
 
 @Service
 public class UsersService {
 
-    private final JdbcTemplate jdbc;
+    private final JpaNativeQuery jdbc;
 
-    public UsersService(JdbcTemplate jdbc) {
+    public UsersService(JpaNativeQuery jdbc) {
         this.jdbc = jdbc;
     }
 
