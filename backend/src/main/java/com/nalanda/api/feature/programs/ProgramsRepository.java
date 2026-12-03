@@ -3,6 +3,7 @@ package com.nalanda.api.feature.programs;
 
 /* Database queries and row mapping for the programs feature. */
 import java.time.LocalDate;
+import java.time.DayOfWeek;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -196,12 +197,16 @@ public class ProgramsRepository {
     }
 
     private int calculateDays(LocalDate startDate, LocalDate endDate) {
-        return startDate == null ? 0 : (int) java.time.temporal.ChronoUnit.DAYS.between(startDate, endDate) + 1;
+        if (startDate == null || endDate == null) return 0;
+        int days = 0;
+        for (LocalDate date = startDate; !date.isAfter(endDate); date = date.plusDays(1)) {
+            if (date.getDayOfWeek() != DayOfWeek.SUNDAY) days++;
+        }
+        return days;
     }
 
     private int resolveProgramDays(LocalDate startDate, LocalDate endDate, Integer requestedDays) {
-        int dateBasedDays = calculateDays(startDate, endDate);
-        return dateBasedDays > 0 ? dateBasedDays : requestedDays == null ? 0 : requestedDays;
+        return requestedDays == null ? calculateDays(startDate, endDate) : requestedDays;
     }
 
 }

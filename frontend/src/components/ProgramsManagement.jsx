@@ -6,6 +6,18 @@ import ConfirmDialog from './ConfirmDialog'
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080/api'
 const emptyForm = { batchNumber: '', code: '', name: '', coordinator: '', unit: '', hall: '', type: '', status: 'PLANNED', startDate: '', endDate: '', programDays: '', hoursPerDay: 8, eligibleDesignations: [] }
 
+function countProgramDays(startDate, endDate) {
+  if (!startDate || !endDate) return 0
+  const currentDate = new Date(`${startDate}T00:00:00`)
+  const lastDate = new Date(`${endDate}T00:00:00`)
+  let days = 0
+  while (currentDate <= lastDate) {
+    if (currentDate.getDay() !== 0) days += 1
+    currentDate.setDate(currentDate.getDate() + 1)
+  }
+  return days
+}
+
 async function saveProgram(method, id, form) {
   const response = await fetch(`${API_BASE_URL}/programs${id ? `/${id}` : ''}`, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, programDays: form.programDays === '' ? null : Number(form.programDays), hoursPerDay: Number(form.hoursPerDay) }) })
   const body = await response.text()
@@ -187,6 +199,11 @@ function ProgramsManagement({ onApiState, initialStatus = '' }) {
 function ProgramForm({ form, setForm, halls, programs, programTypes, programTypesLoading, programTypesError, designations, designationOptionsLoading, designationOptionsError, editing, error, onClose, onSubmit }) {
   const fields = [['name', 'Program Name'], ['code', 'Program Code'], ['batchNumber', 'Batch Number']]
   const scheduled = !['PLANNED', 'CANCELLED'].includes(form.status)
+  const [programDaysEdited, setProgramDaysEdited] = useState(() => (
+    scheduled
+    && Number(form.programDays) > 0
+    && Number(form.programDays) !== countProgramDays(form.startDate, form.endDate)
+  ))
   const selectedHall = halls.find((hall) => hall.name === form.hall)
   const designationOptions = [...new Set([...designations, ...(form.eligibleDesignations || [])])]
     .sort((left, right) => left.localeCompare(right))
@@ -199,8 +216,14 @@ function ProgramForm({ form, setForm, halls, programs, programTypes, programType
       && program.startDate <= form.endDate && program.endDate >= form.startDate
     return programs.some(overlaps) ? 'BOOKED' : 'AVAILABLE'
   }
-  const calculatedDays = form.startDate && form.endDate ? Math.max(0, Math.round((new Date(`${form.endDate}T00:00:00`) - new Date(`${form.startDate}T00:00:00`)) / 86400000) + 1) : 0
-  const programDays = calculatedDays || form.programDays || ''
+  const calculatedDays = countProgramDays(form.startDate, form.endDate)
+  const programDays = scheduled
+    ? (programDaysEdited ? form.programDays : calculatedDays || '')
+    : form.programDays || ''
+  function updateScheduleDate(field, value) {
+    setProgramDaysEdited(false)
+    setForm((current) => ({ ...current, [field]: value, programDays: '' }))
+  }
   return (
     <div className="employee-modal-backdrop">
       <form className="employee-modal program-modal" onSubmit={onSubmit}>
@@ -228,6 +251,7 @@ function ProgramForm({ form, setForm, halls, programs, programTypes, programType
           <span>Status <span className="required-mark" aria-hidden="true">*</span></span>
           <select required value={form.status} onChange={(event) => {
             const status = event.target.value
+            setProgramDaysEdited(false)
             setForm({ ...form, status, ...(status === 'PLANNED' || status === 'CANCELLED' ? { startDate: '', endDate: '' } : {}) })
           }}>
             {['PLANNED', 'SCHEDULED', 'ONGOING', 'COMPLETED', 'CANCELLED'].map((item) => <option key={item}>{item}</option>)}
@@ -237,11 +261,11 @@ function ProgramForm({ form, setForm, halls, programs, programTypes, programType
           <div className="program-form-row">
             <label>
               <span>Start Date <span className="required-mark" aria-hidden="true">*</span></span>
-              <input required type="date" value={form.startDate || ''} onChange={(event) => setForm({ ...form, startDate: event.target.value })} />
+              <input required type="date" value={form.startDate || ''} onChange={(event) => updateScheduleDate('startDate', event.target.value)} />
             </label>
             <label>
               <span>End Date <span className="required-mark" aria-hidden="true">*</span></span>
-              <input required type="date" min={form.startDate || undefined} value={form.endDate || ''} onChange={(event) => setForm({ ...form, endDate: event.target.value })} />
+              <input required type="date" min={form.startDate || undefined} value={form.endDate || ''} onChange={(event) => updateScheduleDate('endDate', event.target.value)} />
             </label>
           </div>
         )}
@@ -286,7 +310,11 @@ function ProgramForm({ form, setForm, halls, programs, programTypes, programType
         <div className="program-form-row">
           <label>
             <span>Program Days <span className="required-mark" aria-hidden="true">*</span></span>
-            <input required={!scheduled} min="1" type="number" readOnly={scheduled} value={programDays} placeholder={scheduled ? 'Calculated from dates' : 'Enter program days'} onChange={(event) => setForm({ ...form, programDays: event.target.value })} />
+            <input required min="1" type="number" value={programDays} placeholder={scheduled ? 'Calculated from dates' : 'Enter program days'} onChange={(event) => {
+              setProgramDaysEdited(true)
+              setForm({ ...form, programDays: event.target.value })
+            }} />
+            {scheduled && <small className="program-hall-help">Calculated from the date range, excluding Sundays. Edit for other holidays.</small>}
           </label>
           <label>
             <span>Hours / Day <span className="required-mark" aria-hidden="true">*</span></span>

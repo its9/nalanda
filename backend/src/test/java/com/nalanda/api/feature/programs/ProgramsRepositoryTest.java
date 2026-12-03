@@ -97,4 +97,51 @@ class ProgramsRepositoryTest {
                 eq("BATCH-1"), eq("PROGRAM-1"), eq("Test program"), isNull(), eq(7L),
                 isNull(), isNull(), eq(4), eq(32), eq("PLANNED"));
     }
+
+    @Test
+    void excludesSundaysWhenCalculatingScheduledProgramDays() {
+        JpaNativeQuery jdbc = mock(JpaNativeQuery.class);
+        LocalDate startDate = LocalDate.of(2026, 12, 6);
+        LocalDate endDate = LocalDate.of(2026, 12, 12);
+        ProgramResponse response = new ProgramResponse(1L, "BATCH-1", "PROGRAM-1", "Scheduled", null, null,
+                null, "Workshop", "SCHEDULED", 2026, 12, 6, 8, startDate, endDate, List.of());
+        stubProgramCreate(jdbc, response);
+
+        ProgramRequest request = new ProgramRequest("BATCH-1", "PROGRAM-1", "Scheduled", null, null, null,
+                "Workshop", "SCHEDULED", startDate, endDate, null, 8, null);
+        new ProgramsRepository(jdbc).create(request);
+
+        verify(jdbc).insertAndReturnId(contains("INSERT INTO programs"),
+                eq("BATCH-1"), eq("PROGRAM-1"), eq("Scheduled"), isNull(), eq(7L),
+                eq(startDate), eq(endDate), eq(6), eq(48), eq("SCHEDULED"));
+    }
+
+    @Test
+    void honorsManuallyAdjustedProgramDaysForScheduledPrograms() {
+        JpaNativeQuery jdbc = mock(JpaNativeQuery.class);
+        LocalDate startDate = LocalDate.of(2026, 12, 6);
+        LocalDate endDate = LocalDate.of(2026, 12, 12);
+        ProgramResponse response = new ProgramResponse(1L, "BATCH-1", "PROGRAM-1", "Scheduled", null, null,
+                null, "Workshop", "SCHEDULED", 2026, 12, 4, 8, startDate, endDate, List.of());
+        stubProgramCreate(jdbc, response);
+
+        ProgramRequest request = new ProgramRequest("BATCH-1", "PROGRAM-1", "Scheduled", null, null, null,
+                "Workshop", "SCHEDULED", startDate, endDate, 4, 8, null);
+        new ProgramsRepository(jdbc).create(request);
+
+        verify(jdbc).insertAndReturnId(contains("INSERT INTO programs"),
+                eq("BATCH-1"), eq("PROGRAM-1"), eq("Scheduled"), isNull(), eq(7L),
+                eq(startDate), eq(endDate), eq(4), eq(32), eq("SCHEDULED"));
+    }
+
+    private void stubProgramCreate(JpaNativeQuery jdbc, ProgramResponse response) {
+        when(jdbc.<Long>query(eq("SELECT id FROM program_types WHERE LOWER(type_name) = LOWER(?) LIMIT 1"),
+                ArgumentMatchers.<NativeRowMapper<Long>>any(), eq("Workshop"))).thenReturn(List.of(7L));
+        when(jdbc.insertAndReturnId(contains("INSERT INTO programs"),
+                ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any(),
+                ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any(),
+                ArgumentMatchers.any(), ArgumentMatchers.any())).thenReturn(1L);
+        when(jdbc.<ProgramResponse>query(contains("WHERE p.id = ?"),
+                ArgumentMatchers.<NativeRowMapper<ProgramResponse>>any(), eq(1L))).thenReturn(List.of(response));
+    }
 }

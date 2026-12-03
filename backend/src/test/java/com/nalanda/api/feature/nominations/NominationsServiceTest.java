@@ -42,7 +42,7 @@ class NominationsServiceTest {
                 .thenReturn(List.of(Map.entry(75L, "PENDING")));
         when(jdbc.update("UPDATE nominations SET status = ? WHERE id = ?", "APPROVED", 75L)).thenReturn(1);
 
-        MockMultipartFile file = new MockMultipartFile("file", "nominations.csv", "text/csv",
+        MockMultipartFile file = new MockMultipartFile("file",
                 ("Employee ID,Name,Program,Status\n" + employeeId + ",Employee,Program,APPROVED\n")
                         .getBytes(StandardCharsets.UTF_8));
 

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://maven.apache.org/surefire/maven-surefire-plugin/xsd/surefire-test-report.xsd" version="3.0.2" name="com.nalanda.api.feature.programs.ProgramsRepositoryTest" time="0.515" tests="3" errors="0" skipped="0" failures="0">
+<testsuite xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://maven.apache.org/surefire/maven-surefire-plugin/xsd/surefire-test-report.xsd" version="3.0.2" name="com.nalanda.api.feature.programs.ProgramsRepositoryTest" time="0.542" tests="5" errors="0" skipped="0" failures="0">
   <properties>
     <property name="java.specification.version" value="26"/>
     <property name="sun.jnu.encoding" value="UTF-8"/>
@@ -13,7 +13,7 @@
     <property name="sun.java.launcher" value="SUN_STANDARD"/>
     <property name="user.country" value="IN"/>
     <property name="sun.boot.library.path" value="/opt/homebrew/Cellar/openjdk/26.0.1/libexec/openjdk.jdk/Contents/Home/lib"/>
-    <property name="sun.java.command" value="/Users/nikhillsg/Desktop/nalanda_backend_api copy/backend/target/surefire/surefirebooter-20261203233337045_3.jar /Users/nikhillsg/Desktop/nalanda_backend_api copy/backend/target/surefire 2026-12-03T23-33-36_998-jvmRun1 surefire-20261203233337045_1tmp surefire_0-20261203233337045_2tmp"/>
+    <property name="sun.java.command" value="/Users/nikhillsg/Desktop/nalanda_backend_api copy/backend/target/surefire/surefirebooter-20261204003207836_3.jar /Users/nikhillsg/Desktop/nalanda_backend_api copy/backend/target/surefire 2026-12-04T00-32-07_795-jvmRun1 surefire-20261204003207836_1tmp surefire_0-20261204003207836_2tmp"/>
     <property name="http.nonProxyHosts" value="local|*.local|169.254/16|*.169.254/16"/>
     <property name="jdk.debug" value="release"/>
     <property name="test" value="ProgramsRepositoryTest"/>
@@ -31,7 +31,7 @@
     <property name="java.vm.specification.vendor" value="Oracle Corporation"/>
     <property name="java.specification.name" value="Java Platform API Specification"/>
     <property name="apple.awt.application.name" value="ForkedBooter"/>
-    <property name="surefire.real.class.path" value="/Users/nikhillsg/Desktop/nalanda_backend_api copy/backend/target/surefire/surefirebooter-20261203233337045_3.jar"/>
+    <property name="surefire.real.class.path" value="/Users/nikhillsg/Desktop/nalanda_backend_api copy/backend/target/surefire/surefirebooter-20261204003207836_3.jar"/>
     <property name="sun.management.compiler" value="HotSpot 64-Bit Tiered Compilers"/>
     <property name="ftp.nonProxyHosts" value="local|*.local|169.254/16|*.169.254/16"/>
     <property name="java.runtime.version" value="26.0.1"/>
@@ -61,7 +61,7 @@
     <property name="socksNonProxyHosts" value="local|*.local|169.254/16|*.169.254/16"/>
     <property name="java.class.version" value="70.0"/>
   </properties>
-  <testcase name="savesRequestedProgramDaysForPlannedPrograms" classname="com.nalanda.api.feature.programs.ProgramsRepositoryTest" time="0.493">
+  <testcase name="honorsManuallyAdjustedProgramDaysForScheduledPrograms" classname="com.nalanda.api.feature.programs.ProgramsRepositoryTest" time="0.468">
     <system-err><![CDATA[Mockito is currently self-attaching to enable the inline-mock-maker. This will no longer work in future releases of the JDK. Please add Mockito as an agent to your build as described in Mockito's documentation: https://javadoc.io/doc/org.mockito/mockito-core/latest/org.mockito/org/mockito/Mockito.html#0.3
 WARNING: A Java agent has been loaded dynamically (/Users/nikhillsg/.m2/repository/net/bytebuddy/byte-buddy-agent/1.17.7/byte-buddy-agent-1.17.7.jar)
 WARNING: If a serviceability tool is in use, please run with -XX:+EnableDynamicAgentLoading to hide this warning
@@ -69,6 +69,8 @@ WARNING: If a serviceability tool is not in use, please run with -Djdk.instrumen
 WARNING: Dynamic loading of agents will be disallowed by default in a future release
 ]]></system-err>
   </testcase>
-  <testcase name="derivesProgramYearAndMonthFromMappedStartDate" classname="com.nalanda.api.feature.programs.ProgramsRepositoryTest" time="0.011"/>
+  <testcase name="savesRequestedProgramDaysForPlannedPrograms" classname="com.nalanda.api.feature.programs.ProgramsRepositoryTest" time="0.051"/>
+  <testcase name="derivesProgramYearAndMonthFromMappedStartDate" classname="com.nalanda.api.feature.programs.ProgramsRepositoryTest" time="0.006"/>
   <testcase name="loadsProgramTypesFromDatabase" classname="com.nalanda.api.feature.programs.ProgramsRepositoryTest" time="0.001"/>
+  <testcase name="excludesSundaysWhenCalculatingScheduledProgramDays" classname="com.nalanda.api.feature.programs.ProgramsRepositoryTest" time="0.006"/>
 </testsuite>

@@ -19,7 +19,7 @@ record ProgramRequest(
         @NotBlank String status,
         LocalDate startDate,
         LocalDate endDate,
-        Integer programDays,
+        @Positive Integer programDays,
         @Positive Integer hoursPerDay,
         List<String> eligibleDesignations) {
 }

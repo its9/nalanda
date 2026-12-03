@@ -3,6 +3,7 @@ package com.nalanda.api.feature.nominations;
 
 /* Business workflows for the nominations feature; coordinates persistence and related services. */
 import java.nio.charset.StandardCharsets;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -387,7 +388,7 @@ public class NominationsService {
         try {
             rows = readImportRows(file);
         } catch (IOException exception) {
-            throw new IllegalArgumentException("Employee list could not be read", exception);
+            throw new IllegalArgumentException("Employee list could not be read: " + exception.getMessage(), exception);
         }
         if (rows.isEmpty()) return new NominationBulkResponse(0, 0, "No nomination rows were found");
 
@@ -438,12 +439,17 @@ public class NominationsService {
     }
 
     private List<List<String>> readImportRows(MultipartFile file) throws IOException {
-        String filename = file.getOriginalFilename();
-        if (filename != null && filename.toLowerCase(Locale.ROOT).endsWith(".csv")) {
-            return parseCsv(new String(file.getBytes(), StandardCharsets.UTF_8));
+        byte[] content = file.getBytes();
+        if (!isExcelWorkbook(content)) {
+            for (byte value : content) {
+                if (value == 0) {
+                    throw new IllegalArgumentException("The file is not a valid Excel workbook or CSV.");
+                }
+            }
+            return parseCsv(new String(content, StandardCharsets.UTF_8));
         }
 
-        try (Workbook workbook = WorkbookFactory.create(file.getInputStream())) {
+        try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(content))) {
             if (workbook.getNumberOfSheets() == 0) return List.of();
             var sheet = workbook.getSheetAt(0);
             DataFormatter formatter = new DataFormatter(Locale.ROOT);
@@ -463,6 +469,15 @@ public class NominationsService {
             }
             return rows;
         }
+    }
+
+    private boolean isExcelWorkbook(byte[] content) {
+        boolean ooxmlWorkbook = content.length >= 4
+                && content[0] == 'P' && content[1] == 'K' && content[2] == 3 && content[3] == 4;
+        boolean oleWorkbook = content.length >= 4
+                && (content[0] & 0xFF) == 0xD0 && (content[1] & 0xFF) == 0xCF
+                && (content[2] & 0xFF) == 0x11 && (content[3] & 0xFF) == 0xE0;
+        return ooxmlWorkbook || oleWorkbook;
     }
 
     private Map<String, Integer> importColumns(List<String> header) {

@@ -296,9 +296,20 @@ function NominationsManagement({ data, error }) {
       item.batchNumber,
     ].some((value) => String(value || '').toLowerCase().includes(searchTerm)))
     : [], [programs, searchTerm])
-  const programNominations = useMemo(() => rows.filter((row) => (
-    !program || String(row.programId) === program
-  )), [rows, program])
+  const programNominations = useMemo(() => {
+    const scopedNominations = rows.filter((row) => (
+      !program || String(row.programId) === program
+    ))
+    if (!program) return scopedNominations
+
+    const latestByEmployee = new Map()
+    scopedNominations.forEach((row) => {
+      const employeeId = String(row.employeeNumber || row.employeeId || row.id)
+      const existing = latestByEmployee.get(employeeId)
+      if (!existing || Number(row.id) > Number(existing.id)) latestByEmployee.set(employeeId, row)
+    })
+    return [...latestByEmployee.values()].sort((first, second) => Number(first.id) - Number(second.id))
+  }, [rows, program])
   const visible = useMemo(() => programNominations.filter((row) => {
     const relatedProgram = programsById.get(String(row.programId))
     const searchMatches = !searchTerm || [
