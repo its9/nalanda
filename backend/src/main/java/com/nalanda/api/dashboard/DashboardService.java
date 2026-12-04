@@ -32,18 +32,16 @@ public class DashboardService {
         return groupedStatuses("SELECT status, COUNT(*) FROM programs GROUP BY status", List.of("COMPLETED", "ONGOING", "PLANNED", "CANCELLED"));
     }
 
-    public List<DashboardController.CertificationSummary> certifications() {
-        return jdbc.query("""
-                SELECT p.program_name,
-                       COUNT(DISTINCT CASE WHEN UPPER(a.status) = 'PRESENT' THEN a.employee_id END) AS people_count
+    public long certifications() {
+        return jdbc.queryForObject("""
+                SELECT COUNT(DISTINCT a.employee_id)
                 FROM programs p
                 JOIN program_types pt ON pt.id = p.program_type_id
-                LEFT JOIN attendance a ON a.program_id = p.id
+                JOIN attendance a ON a.program_id = p.id
                 WHERE LOWER(TRIM(pt.type_name)) = 'certification'
-                GROUP BY p.id, p.program_name
-                ORDER BY p.program_name
-                """, (result, row) -> new DashboardController.CertificationSummary(
-                result.getString("program_name"), result.getLong("people_count")));
+                  AND UPPER(TRIM(p.status)) = 'COMPLETED'
+                  AND UPPER(TRIM(a.status)) = 'PRESENT'
+                """, Long.class);
     }
 
     public DashboardController.ChartData attendance() {

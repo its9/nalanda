@@ -368,7 +368,7 @@ function NominationsManagement({ data, error }) {
         </button>
       </div>
     </div>
-    <div className="nomination-stat-grid">{cards.map(([label, value, tone]) => <article className={`nomination-stat ${tone}`} key={label}><span>{label}</span><strong>{value}</strong><small>{program ? 'For selected program' : 'From database'}</small></article>)}</div>
+    {program && <div className="nomination-stat-grid">{cards.map(([label, value, tone]) => <article className={`nomination-stat ${tone}`} key={label}><span>{label}</span><strong>{value}</strong><small>For selected program</small></article>)}</div>}
     {message && <p className="form-error">{message}</p>}
     <div className="nomination-filters panel">
       <label>

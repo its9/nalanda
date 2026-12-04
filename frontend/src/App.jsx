@@ -118,6 +118,8 @@ function MainApp() {
   }, [branding.logo])
 
   const summary = dashboard?.summary
+  const certificationCount = typeof dashboard?.certifications === 'number' ? dashboard.certifications : null
+  const hasLegacyCertifications = Array.isArray(dashboard?.certifications)
   const countDashboardPrograms = (...statuses) => {
     if (!dashboard?.programs) return '-'
     const matchingStatuses = new Set(statuses)
@@ -308,16 +310,16 @@ function MainApp() {
             <div className="panel-title">
               <span className="panel-label">Certification</span>
             </div>
-            {dashboard?.certifications?.length ? (
-              <ul className="topic-list certification-list">
-                {dashboard.certifications.map(({ programName, peopleCount }) => (
-                  <li key={programName}>
-                    <span>{programName}</span>
-                    <strong>{peopleCount} {peopleCount === 1 ? 'person' : 'people'}</strong>
-                  </li>
-                ))}
-              </ul>
-            ) : <p className="empty-chart">No certification programs available.</p>}
+            <div className="certification-count">
+              <strong>{certificationCount ?? '-'}</strong>
+              <span>
+                {certificationCount === null
+                  ? hasLegacyCertifications
+                    ? 'Restart the backend to load this count'
+                    : 'Certification count unavailable'
+                  : 'people certified in completed programs'}
+              </span>
+            </div>
           </div>
 
           <div className="panel hall-panel">
