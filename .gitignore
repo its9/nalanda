@@ -1,0 +1,14 @@
+# Backend build files
+backend/target/
+
+# RF folder
+rf/
+
+# Test folder
+test/
+
+# Database resources
+backend/src/main/resources/db/
+
+# Application configuration
+backend/src/main/resources/application.yml
