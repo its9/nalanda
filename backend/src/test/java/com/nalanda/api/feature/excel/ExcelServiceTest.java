@@ -98,4 +98,42 @@ class ExcelServiceTest {
                 "", "", "INTERNAL", "SCHEDULED", LocalDate.of(2026, 12, 1),
                 LocalDate.of(2026, 12, 2), 8));
     }
+
+    @Test
+    void previewsTrainingMasterRowsFromCsv() {
+        MockMultipartFile file = new MockMultipartFile("file", "training-master.csv", "text/csv",
+                ("Training Code,Training Name,Description,Repeat After (Years),Active\n"
+                + "TM-1,Safety,Annual course,3,TRUE\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        assertEquals(List.of(
+                List.of("Training Code", "Training Name", "Description", "Repeat After (Years)", "Active"),
+                List.of("TM-1", "Safety", "Annual course", "3", "TRUE")),
+                service.previewTrainingMaster(file));
+    }
+
+    @Test
+    void previewsTrainingMasterRowsFromExcelWorkbook() throws Exception {
+        byte[] content;
+        try (XSSFWorkbook workbook = new XSSFWorkbook(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            var sheet = workbook.createSheet("Training Master");
+            var header = sheet.createRow(0);
+            String[] headers = {"Training Code", "Training Name", "Description", "Repeat After (Years)", "Active"};
+            for (int index = 0; index < headers.length; index++) header.createCell(index).setCellValue(headers[index]);
+            var training = sheet.createRow(1);
+            training.createCell(0).setCellValue("TM-2");
+            training.createCell(1).setCellValue("Electrical Safety");
+            training.createCell(2).setCellValue("Annual course");
+            training.createCell(3).setCellValue(3);
+            training.createCell(4).setCellValue("Active");
+            workbook.write(output);
+            content = output.toByteArray();
+        }
+        MockMultipartFile file = new MockMultipartFile("file", "training-master.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", content);
+
+        assertEquals(List.of(
+                List.of("Training Code", "Training Name", "Description", "Repeat After (Years)", "Active"),
+                List.of("TM-2", "Electrical Safety", "Annual course", "3", "Active")),
+                service.previewTrainingMaster(file));
+    }
 }

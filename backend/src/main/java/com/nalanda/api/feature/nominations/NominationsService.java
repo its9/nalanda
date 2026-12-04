@@ -1,10 +1,10 @@
 package com.nalanda.api.feature.nominations;
 
-
 /* Business workflows for the nominations feature; coordinates persistence and related services. */
-import java.nio.charset.StandardCharsets;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -12,30 +12,39 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.time.LocalDate;
-import java.util.stream.Collectors;
+
 import org.apache.poi.ss.usermodel.DataFormatter;
 import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.usermodel.WorkbookFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
-import org.apache.poi.ss.usermodel.WorkbookFactory;
 
 import com.nalanda.api.common.ConflictException;
 import com.nalanda.api.common.ResourceNotFoundException;
 import com.nalanda.api.common.persistence.JpaNativeQuery;
+import com.nalanda.api.repository.NominationRepository;
 
 @Service
 public class NominationsService {
 
     private final JpaNativeQuery jdbc;
+    private final NominationRepository nominationRepository;
 
-    public NominationsService(JpaNativeQuery jdbc) {
+    @Autowired
+    public NominationsService(JpaNativeQuery jdbc, NominationRepository nominationRepository) {
         this.jdbc = jdbc;
+        this.nominationRepository = nominationRepository;
+    }
+
+    NominationsService(JpaNativeQuery jdbc) {
+        this(jdbc, null);
     }
 
     public NominationListResponse list() {
-        List<NominationResponse> items = jdbc.query("SELECT n.id, n.program_id, n.employee_id, n.status, n.remarks, n.nomination_date, e.employee_number, e.employee_name, p.program_name FROM nominations n JOIN employees e ON e.employee_number = n.employee_id JOIN programs p ON p.id = n.program_id ORDER BY n.id",
+        List<NominationResponse> items = jdbc.query(
+                "SELECT n.id, n.program_id, n.employee_id, n.status, n.remarks, n.nomination_date, e.employee_number, e.employee_name, p.program_name FROM nominations n JOIN employees e ON e.employee_number = n.employee_id JOIN programs p ON p.id = n.program_id ORDER BY n.id",
                 (result, row) -> new NominationResponse(result.getLong("id"), result.getLong("program_id"),
                         result.getString("employee_id"), result.getString("status"), result.getString("remarks"),
                         result.getString("employee_number"), result.getString("employee_name"),
@@ -48,11 +57,13 @@ public class NominationsService {
     }
 
     public NominationResponse get(Long id) {
-        List<NominationResponse> items = jdbc.query("SELECT n.id, n.program_id, n.employee_id, n.status, n.remarks, n.nomination_date, e.employee_number, e.employee_name, p.program_name FROM nominations n JOIN employees e ON e.employee_number = n.employee_id JOIN programs p ON p.id = n.program_id WHERE n.id = ?",
+        List<NominationResponse> items = jdbc.query(
+                "SELECT n.id, n.program_id, n.employee_id, n.status, n.remarks, n.nomination_date, e.employee_number, e.employee_name, p.program_name FROM nominations n JOIN employees e ON e.employee_number = n.employee_id JOIN programs p ON p.id = n.program_id WHERE n.id = ?",
                 (result, row) -> new NominationResponse(result.getLong("id"), result.getLong("program_id"),
                         result.getString("employee_id"), result.getString("status"), result.getString("remarks"),
                         result.getString("employee_number"), result.getString("employee_name"),
-                        result.getString("program_name"), result.getDate("nomination_date").toLocalDate()), id);
+                        result.getString("program_name"), result.getDate("nomination_date").toLocalDate()),
+                id);
         if (items.isEmpty()) {
             throw new ResourceNotFoundException("Nomination not found: " + id);
         }
@@ -60,165 +71,233 @@ public class NominationsService {
     }
 
     public PreviousAttendanceResponse previousAttendance(Long programId, String employeeId) {
-        if (jdbc.queryForObject("SELECT COUNT(*) FROM programs WHERE id = ?", Integer.class, programId) == 0) {
-            throw new ResourceNotFoundException("Program not found: " + programId);
-        }
-        if (jdbc.queryForObject("SELECT COUNT(*) FROM employees WHERE employee_number = ?", Integer.class, employeeId) == 0) {
-            throw new ResourceNotFoundException("Employee not found: " + employeeId);
-        }
-
-        int previousYear = LocalDate.now().getYear() - 1;
-        LocalDate yearStart = LocalDate.of(previousYear, 1, 1);
-        LocalDate nextYearStart = LocalDate.of(previousYear + 1, 1, 1);
-        Boolean attended = jdbc.queryForObject("""
-                SELECT EXISTS (
-                    SELECT 1
-                    FROM attendance a
-                    JOIN programs attended_program ON attended_program.id = a.program_id
-                    JOIN programs selected_program ON selected_program.id = ?
-                    WHERE a.employee_id = ?
-                      AND LOWER(TRIM(attended_program.program_name)) = LOWER(TRIM(selected_program.program_name))
-                      AND UPPER(TRIM(a.status)) = 'PRESENT'
-                      AND a.attendance_date >= ?
-                      AND a.attendance_date < ?
-                )
-                """, Boolean.class, programId, employeeId,
-                java.sql.Date.valueOf(yearStart), java.sql.Date.valueOf(nextYearStart));
-        boolean alreadyAttended = Boolean.TRUE.equals(attended);
-        String message = alreadyAttended
-                ? "This employee already attended this program in " + previousYear + "."
-                : null;
-        return new PreviousAttendanceResponse(alreadyAttended, message);
-    }
-
-    public EligibleNominationEmployeesResponse eligibleEmployees(Long programId) {
-        Integer programCount = jdbc.queryForObject("SELECT COUNT(*) FROM programs WHERE id = ?",
-                Integer.class, programId);
+        Integer programCount = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM programs WHERE id = ?", Integer.class, programId);
         if (programCount == null || programCount == 0) {
             throw new ResourceNotFoundException("Program not found: " + programId);
         }
 
-        int previousYear = LocalDate.now().getYear() - 1;
-        java.sql.Date previousYearStart = java.sql.Date.valueOf(LocalDate.of(previousYear, 1, 1));
-        java.sql.Date currentYearStart = java.sql.Date.valueOf(LocalDate.of(previousYear + 1, 1, 1));
-        List<String> employeeIds = jdbc.query("""
-                SELECT e.employee_number
-                FROM employees e
-                JOIN programs selected_program ON selected_program.id = ?
-                WHERE NOT EXISTS (
+        Integer employeeCount = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM employees WHERE employee_number = ?", Integer.class, employeeId);
+        if (employeeCount == null || employeeCount == 0) {
+            throw new ResourceNotFoundException("Employee not found: " + employeeId);
+        }
+
+        Boolean attended = jdbc.queryForObject("""
+                SELECT EXISTS (
                     SELECT 1
                     FROM attendance a
-                    JOIN programs attended_program ON attended_program.id = a.program_id
-                    WHERE a.employee_id = e.employee_number
-                      AND LOWER(TRIM(attended_program.program_name)) = LOWER(TRIM(selected_program.program_name))
+                    JOIN programs previous_program ON previous_program.id = a.program_id
+                    JOIN programs selected_program ON selected_program.id = ?
+                    WHERE a.employee_id = ?
+                      AND previous_program.training_id = selected_program.training_id
+                      AND previous_program.id <> selected_program.id
                       AND UPPER(TRIM(a.status)) = 'PRESENT'
-                      AND a.attendance_date >= ?
-                      AND a.attendance_date < ?
+                      AND (
+                          (selected_program.start_date IS NOT NULL AND
+                              (previous_program.start_date < selected_program.start_date
+                               OR (previous_program.start_date IS NULL
+                                   AND previous_program.id < selected_program.id)))
+                          OR (selected_program.start_date IS NULL
+                              AND previous_program.id < selected_program.id)
+                      )
                 )
-                  AND NOT EXISTS (
-                    SELECT 1
-                    FROM attendance other_attendance
-                    WHERE other_attendance.employee_id = e.employee_number
-                      AND other_attendance.program_id <> selected_program.id
-                      AND selected_program.start_date IS NOT NULL
-                      AND selected_program.end_date IS NOT NULL
-                      AND other_attendance.attendance_date BETWEEN selected_program.start_date AND selected_program.end_date
-                )
-                  AND (
-                    NOT EXISTS (
-                        SELECT 1
-                        FROM program_eligible_designations restriction
-                        WHERE restriction.program_id = selected_program.id
-                    )
-                    OR EXISTS (
-                        SELECT 1
-                        FROM program_eligible_designations restriction
-                        WHERE restriction.program_id = selected_program.id
-                          AND UPPER(TRIM(restriction.designation)) = UPPER(TRIM(e.designation))
-                    )
-                )
-                  AND NOT EXISTS (
-                    SELECT 1
-                    FROM nominations existing
-                    WHERE existing.program_id = selected_program.id
-                      AND existing.employee_id = e.employee_number
-                    AND UPPER(TRIM(existing.status)) <> 'CANCELLED'
-                )
-                ORDER BY e.employee_number
-                """, (result, row) -> result.getString("employee_number"), programId,
-                previousYearStart, currentYearStart);
-        Map<String, Integer> attendanceYears = jdbc.<Map.Entry<String, Integer>>query("""
-                SELECT a.employee_id, MAX(YEAR(a.attendance_date)) AS attendance_year
-                FROM attendance a
-                JOIN programs attended_program ON attended_program.id = a.program_id
-                JOIN programs selected_program ON selected_program.id = ?
-                WHERE LOWER(TRIM(attended_program.program_name)) = LOWER(TRIM(selected_program.program_name))
-                  AND UPPER(TRIM(a.status)) = 'PRESENT'
-                  AND a.attendance_date >= ?
-                  AND a.attendance_date < ?
-                GROUP BY a.employee_id
-                """, (result, row) -> Map.entry(result.getString("employee_id"), result.getInt("attendance_year")),
-                programId, previousYearStart, currentYearStart)
-                .stream()
-                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
-        Set<String> eligibleEmployeeIds = new HashSet<>(employeeIds);
+                """, Boolean.class, programId, employeeId);
+
+        boolean alreadyAttended = Boolean.TRUE.equals(attended);
+        String message = alreadyAttended
+                ? "This employee has already attended this training in a previous batch."
+                : null;
+        return new PreviousAttendanceResponse(alreadyAttended, message);
+    }
+
+    public List<PreviousTrainingHistoryResponse> previousTrainingHistory(Long trainingId, Long currentProgramId) {
+        return nominationRepository.findPreviousTrainingHistory(trainingId, currentProgramId).stream()
+                .map(this::mapPreviousTrainingHistory)
+                .toList();
+    }
+
+    private PreviousTrainingHistoryResponse mapPreviousTrainingHistory(Object[] row) {
+        return new PreviousTrainingHistoryResponse(
+                row[0] == null ? null : row[0].toString(),
+                row[1] == null ? null : row[1].toString(),
+                toLocalDate(row[2]),
+                row[3] == null ? null : row[3].toString(),
+                row[4] == null ? null : row[4].toString());
+    }
+
+    private LocalDate toLocalDate(Object value) {
+        if (value == null || value instanceof LocalDate) {
+            return (LocalDate) value;
+        }
+        if (value instanceof java.sql.Date date) {
+            return date.toLocalDate();
+        }
+        throw new IllegalStateException("Unsupported attendance date type: " + value.getClass().getName());
+    }
+
+    public EligibleNominationEmployeesResponse eligibleEmployees(Long programId) {
+
+        Integer programCount = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM programs WHERE id = ?",
+                Integer.class,
+                programId);
+
+        if (programCount == null || programCount == 0) {
+            throw new ResourceNotFoundException("Program not found: " + programId);
+        }
+
+        Long trainingId = jdbc.queryForObject(
+                "SELECT training_id FROM programs WHERE id = ?",
+                Long.class,
+                programId);
+
+        if (trainingId == null) {
+            throw new IllegalArgumentException(
+                    "Training ID is not assigned to this program.");
+        }
+
         List<NominationEmployeeEligibility> employees = jdbc.query("""
-                SELECT e.employee_number, e.employee_name, e.designation, u.unit_name,
-                       CASE
-                           WHEN EXISTS (
-                               SELECT 1
-                               FROM attendance other_attendance
-                               WHERE other_attendance.employee_id = e.employee_number
-                                 AND other_attendance.program_id <> selected_program.id
-                                 AND selected_program.start_date IS NOT NULL
-                                 AND selected_program.end_date IS NOT NULL
-                                 AND other_attendance.attendance_date BETWEEN selected_program.start_date AND selected_program.end_date
-                           ) THEN 'Attendance in another program overlaps these dates'
-                           WHEN EXISTS (
-                               SELECT 1
-                               FROM program_eligible_designations restriction
-                               WHERE restriction.program_id = selected_program.id
-                           ) AND NOT EXISTS (
-                               SELECT 1
-                               FROM program_eligible_designations restriction
-                               WHERE restriction.program_id = selected_program.id
-                                 AND UPPER(TRIM(restriction.designation)) = UPPER(TRIM(e.designation))
-                           ) THEN CONCAT('Designation ', COALESCE(NULLIF(TRIM(e.designation), ''), 'not set'),
-                                         ' is not eligible for this program')
-                           WHEN EXISTS (
-                               SELECT 1
-                               FROM nominations existing
-                               WHERE existing.program_id = selected_program.id
-                                 AND existing.employee_id = e.employee_number
-                                 AND UPPER(TRIM(existing.status)) <> 'CANCELLED'
-                           ) THEN 'Already has an active nomination for this program'
-                           ELSE 'Does not meet the eligibility requirements'
-                       END AS eligibility_reason
+                SELECT
+                    e.employee_number,
+                    e.employee_name,
+                    e.designation,
+                    u.unit_name,
+
+                    (
+                        SELECT MAX(YEAR(a.attendance_date))
+                        FROM attendance a
+                        JOIN programs previous_program
+                            ON previous_program.id = a.program_id
+                        WHERE a.employee_id = e.employee_number
+                          AND previous_program.training_id = selected_program.training_id
+                          AND previous_program.id <> selected_program.id
+                          AND UPPER(TRIM(a.status)) = 'PRESENT'
+                          AND (
+                              (selected_program.start_date IS NOT NULL
+                               AND previous_program.start_date < selected_program.start_date)
+                              OR
+                              (selected_program.start_date IS NULL
+                               AND previous_program.id < selected_program.id)
+                          )
+                    ) AS attended_year,
+
+                    CASE
+                        WHEN EXISTS (
+                            SELECT 1
+                            FROM attendance a
+                            JOIN programs previous_program
+                                ON previous_program.id = a.program_id
+                            WHERE a.employee_id = e.employee_number
+                              AND previous_program.training_id = selected_program.training_id
+                              AND previous_program.id <> selected_program.id
+                              AND UPPER(TRIM(a.status)) = 'PRESENT'
+                              AND (
+                                  (selected_program.start_date IS NOT NULL
+                                   AND previous_program.start_date < selected_program.start_date)
+                                  OR
+                                  (selected_program.start_date IS NULL
+                                   AND previous_program.id < selected_program.id)
+                              )
+                        ) THEN 'NOT_ELIGIBLE'
+
+                        WHEN EXISTS (
+                            SELECT 1
+                            FROM nominations previous_nomination
+                            JOIN programs previous_program
+                                ON previous_program.id = previous_nomination.program_id
+                            WHERE previous_nomination.employee_id = e.employee_number
+                              AND previous_program.training_id = selected_program.training_id
+                              AND previous_program.id <> selected_program.id
+                              AND UPPER(TRIM(previous_nomination.status)) <> 'CANCELLED'
+                              AND (
+                                  (selected_program.start_date IS NOT NULL
+                                   AND previous_program.start_date < selected_program.start_date)
+                                  OR
+                                  (selected_program.start_date IS NULL
+                                   AND previous_program.id < selected_program.id)
+                              )
+                              AND NOT EXISTS (
+                                  SELECT 1
+                                  FROM attendance a
+                                  WHERE a.program_id = previous_program.id
+                                    AND a.employee_id = e.employee_number
+                              )
+                        ) THEN 'PENDING_VERIFICATION'
+
+                        WHEN EXISTS (
+                            SELECT 1
+                            FROM program_eligible_designations restriction
+                            WHERE restriction.program_id = selected_program.id
+                        )
+                        AND NOT EXISTS (
+                            SELECT 1
+                            FROM program_eligible_designations restriction
+                            WHERE restriction.program_id = selected_program.id
+                              AND UPPER(TRIM(restriction.designation))
+                                  = UPPER(TRIM(e.designation))
+                        ) THEN 'NOT_ELIGIBLE'
+
+                        WHEN EXISTS (
+                            SELECT 1
+                            FROM nominations existing
+                            WHERE existing.program_id = selected_program.id
+                              AND existing.employee_id = e.employee_number
+                              AND UPPER(TRIM(existing.status)) <> 'CANCELLED'
+                        ) THEN 'NOT_ELIGIBLE'
+
+                        ELSE 'ELIGIBLE'
+                    END AS eligibility_status
+
                 FROM employees e
                 JOIN sbu s ON s.id = e.sbu_id
                 JOIN units u ON u.id = s.unit_id
                 JOIN programs selected_program ON selected_program.id = ?
+
                 ORDER BY e.employee_number
                 """, (result, row) -> {
-                    String employeeId = result.getString("employee_number");
-                    boolean eligible = eligibleEmployeeIds.contains(employeeId);
-                    Integer attendedYear = attendanceYears.get(employeeId);
-                    String eligibilityReason = null;
-                    if (!eligible) {
-                        eligibilityReason = attendedYear != null
-                                ? "Attended this program in " + attendedYear
-                                : result.getString("eligibility_reason");
-                    }
-                    return new NominationEmployeeEligibility(
-                            employeeId,
-                            result.getString("employee_name"),
-                            result.getString("unit_name"),
-                            result.getString("designation"),
-                            eligible,
-                            attendedYear,
-                            eligibilityReason);
-                }, programId);
-        return new EligibleNominationEmployeesResponse(employeeIds, employeeIds.size(), employees);
+
+            String employeeId = result.getString("employee_number");
+            String eligibilityStatus = result.getString("eligibility_status");
+            String attendedYearValue = result.getString("attended_year");
+            Integer attendedYear = attendedYearValue == null
+                    ? null
+                    : Integer.valueOf(attendedYearValue);
+
+            boolean eligible = "ELIGIBLE".equals(eligibilityStatus);
+
+            String reason = switch (eligibilityStatus) {
+                case "NOT_ELIGIBLE" -> attendedYear != null
+                        ? "Already attended this training in " + attendedYear
+                        : "Does not meet the eligibility requirements";
+
+                case "PENDING_VERIFICATION" ->
+                    "Previously nominated, but attendance has not been recorded";
+
+                default -> null;
+            };
+
+            return new NominationEmployeeEligibility(
+                    employeeId,
+                    result.getString("employee_name"),
+                    result.getString("unit_name"),
+                    result.getString("designation"),
+                    eligible,
+                    attendedYear,
+                    reason,
+                    eligibilityStatus);
+
+        }, programId);
+
+        List<String> eligibleEmployeeIds = employees.stream()
+                .filter(NominationEmployeeEligibility::eligible)
+                .map(NominationEmployeeEligibility::employeeId)
+                .toList();
+
+        return new EligibleNominationEmployeesResponse(
+                eligibleEmployeeIds,
+                eligibleEmployeeIds.size(),
+                employees);
     }
 
     public NominationResponse create(NominationRequest request) {
@@ -227,14 +306,8 @@ public class NominationsService {
                     + " already has an active nomination for this program");
         }
         if (hasPreviouslyAttended(request.programId(), request.employeeId())) {
-            int previousYear = LocalDate.now().getYear() - 1;
             throw new ConflictException("Employee " + request.employeeId()
-                    + " attended this program in " + previousYear
-                    + " and is not eligible for nomination in " + LocalDate.now().getYear());
-        }
-        if (hasConflictingAttendance(request.programId(), request.employeeId())) {
-            throw new ConflictException("Employee " + request.employeeId()
-                    + " has attendance in another program during this program's dates");
+                    + " has already attended this training in a previous batch.");
         }
         if (!hasEligibleDesignation(request.programId(), request.employeeId())) {
             throw new ConflictException("Employee " + request.employeeId()
@@ -260,39 +333,48 @@ public class NominationsService {
     }
 
     private boolean hasPreviouslyAttended(Long programId, String employeeId) {
-        int previousYear = LocalDate.now().getYear() - 1;
-        LocalDate yearStart = LocalDate.of(previousYear, 1, 1);
-        LocalDate nextYearStart = LocalDate.of(previousYear + 1, 1, 1);
+
         Boolean attended = jdbc.queryForObject("""
                 SELECT EXISTS (
                     SELECT 1
                     FROM attendance a
-                    JOIN programs attended_program ON attended_program.id = a.program_id
-                    JOIN programs selected_program ON selected_program.id = ?
+                    JOIN programs previous_program
+                        ON previous_program.id = a.program_id
+                    JOIN programs selected_program
+                        ON selected_program.id = ?
                     WHERE a.employee_id = ?
-                      AND LOWER(TRIM(attended_program.program_name)) = LOWER(TRIM(selected_program.program_name))
+                      AND previous_program.training_id = selected_program.training_id
+                      AND previous_program.id <> selected_program.id
                       AND UPPER(TRIM(a.status)) = 'PRESENT'
-                      AND a.attendance_date >= ?
-                      AND a.attendance_date < ?
+                      AND (
+                          (selected_program.start_date IS NOT NULL AND
+                              (previous_program.start_date < selected_program.start_date
+                               OR (previous_program.start_date IS NULL
+                                   AND previous_program.id < selected_program.id)))
+                          OR (selected_program.start_date IS NULL
+                              AND previous_program.id < selected_program.id)
+                      )
                 )
-                """, Boolean.class, programId, employeeId,
-                java.sql.Date.valueOf(yearStart), java.sql.Date.valueOf(nextYearStart));
+                """, Boolean.class, programId, employeeId);
+
         return Boolean.TRUE.equals(attended);
     }
 
     private boolean hasConflictingAttendance(Long programId, String employeeId) {
-        Boolean attendingAnotherProgram = jdbc.queryForObject("""
-                SELECT EXISTS (
-                    SELECT 1
-                    FROM attendance other_attendance
-                    JOIN programs selected_program ON selected_program.id = ?
-                    WHERE other_attendance.employee_id = ?
-                      AND other_attendance.program_id <> selected_program.id
-                      AND selected_program.start_date IS NOT NULL
-                      AND selected_program.end_date IS NOT NULL
-                      AND other_attendance.attendance_date BETWEEN selected_program.start_date AND selected_program.end_date
-                )
-                """, Boolean.class, programId, employeeId);
+        Boolean attendingAnotherProgram = jdbc.queryForObject(
+                """
+                        SELECT EXISTS (
+                            SELECT 1
+                            FROM attendance other_attendance
+                            JOIN programs selected_program ON selected_program.id = ?
+                            WHERE other_attendance.employee_id = ?
+                              AND other_attendance.program_id <> selected_program.id
+                              AND selected_program.start_date IS NOT NULL
+                              AND selected_program.end_date IS NOT NULL
+                              AND other_attendance.attendance_date BETWEEN selected_program.start_date AND selected_program.end_date
+                        )
+                        """,
+                Boolean.class, programId, employeeId);
         return Boolean.TRUE.equals(attendingAnotherProgram);
     }
 
@@ -377,9 +459,12 @@ public class NominationsService {
 
     @Transactional
     public NominationBulkResponse importFile(MultipartFile file, Long programId) {
-        if (file == null || file.isEmpty()) return new NominationBulkResponse(0, 0, "No nomination file was uploaded");
-        if (programId == null) return new NominationBulkResponse(0, 0, "A program is required for the employee list");
-        Integer programCount = jdbc.queryForObject("SELECT COUNT(*) FROM programs WHERE id = ?", Integer.class, programId);
+        if (file == null || file.isEmpty())
+            return new NominationBulkResponse(0, 0, "No nomination file was uploaded");
+        if (programId == null)
+            return new NominationBulkResponse(0, 0, "A program is required for the employee list");
+        Integer programCount = jdbc.queryForObject("SELECT COUNT(*) FROM programs WHERE id = ?", Integer.class,
+                programId);
         if (programCount == null || programCount == 0) {
             throw new ResourceNotFoundException("Program not found: " + programId);
         }
@@ -390,11 +475,13 @@ public class NominationsService {
         } catch (IOException exception) {
             throw new IllegalArgumentException("Employee list could not be read: " + exception.getMessage(), exception);
         }
-        if (rows.isEmpty()) return new NominationBulkResponse(0, 0, "No nomination rows were found");
+        if (rows.isEmpty())
+            return new NominationBulkResponse(0, 0, "No nomination rows were found");
 
         Map<String, Integer> columns = importColumns(rows.get(0));
         Integer employeeColumn = columns.getOrDefault("employeeid", columns.get("employeenumber"));
-        if (employeeColumn == null) employeeColumn = 0;
+        if (employeeColumn == null)
+            employeeColumn = 0;
         Integer statusColumn = columns.getOrDefault("status", columns.get("nominationstatus"));
         Set<String> importedEmployeeIds = new HashSet<>();
         int created = 0;
@@ -403,7 +490,8 @@ public class NominationsService {
         for (int rowIndex = 1; rowIndex < rows.size(); rowIndex++) {
             List<String> row = rows.get(rowIndex);
             String employeeNumber = valueAt(row, employeeColumn);
-            if (employeeNumber.isBlank() || !importedEmployeeIds.add(employeeNumber)) continue;
+            if (employeeNumber.isBlank() || !importedEmployeeIds.add(employeeNumber))
+                continue;
 
             String importedStatus = statusColumn == null ? "" : valueAt(row, statusColumn).trim();
             if (!importedStatus.isBlank()) {
@@ -429,10 +517,12 @@ public class NominationsService {
             if (eligibleEmployeeIds == null) {
                 eligibleEmployeeIds = new HashSet<>(eligibleEmployees(programId).employeeIds());
             }
-            if (!eligibleEmployeeIds.contains(employeeNumber)) continue;
+            if (!eligibleEmployeeIds.contains(employeeNumber))
+                continue;
 
             String newStatus = importedStatus.isBlank() ? "PENDING" : importedStatus;
-            created += jdbc.update("INSERT IGNORE INTO nominations (program_id, employee_id, nomination_date, status) VALUES (?, ?, CURRENT_DATE, ?)",
+            created += jdbc.update(
+                    "INSERT IGNORE INTO nominations (program_id, employee_id, nomination_date, status) VALUES (?, ?, CURRENT_DATE, ?)",
                     programId, employeeNumber, newStatus);
         }
         return new NominationBulkResponse(created, updated, "Employee nominations imported");
@@ -450,7 +540,8 @@ public class NominationsService {
         }
 
         try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(content))) {
-            if (workbook.getNumberOfSheets() == 0) return List.of();
+            if (workbook.getNumberOfSheets() == 0)
+                return List.of();
             var sheet = workbook.getSheetAt(0);
             DataFormatter formatter = new DataFormatter(Locale.ROOT);
             List<List<String>> rows = new ArrayList<>();
@@ -518,26 +609,31 @@ public class NominationsService {
             } else if (character == '\n' || character == '\r') {
                 row.add(field.toString());
                 field.setLength(0);
-                if (!row.stream().allMatch(String::isBlank)) rows.add(row);
+                if (!row.stream().allMatch(String::isBlank))
+                    rows.add(row);
                 row = new ArrayList<>();
-                if (character == '\r' && index + 1 < content.length() && content.charAt(index + 1) == '\n') index++;
+                if (character == '\r' && index + 1 < content.length() && content.charAt(index + 1) == '\n')
+                    index++;
             } else {
                 field.append(character);
             }
         }
-        if (quoted) throw new IllegalArgumentException("The CSV file contains an unterminated quoted field");
+        if (quoted)
+            throw new IllegalArgumentException("The CSV file contains an unterminated quoted field");
         if (!row.isEmpty() || !field.isEmpty()) {
             row.add(field.toString());
-            if (!row.stream().allMatch(String::isBlank)) rows.add(row);
+            if (!row.stream().allMatch(String::isBlank))
+                rows.add(row);
         }
         return rows;
     }
 
     public byte[] export() {
         StringBuilder csv = new StringBuilder("id,programId,employeeId,status,remarks\n");
-        list().items().forEach(nomination -> csv.append(nomination.id()).append(',').append(nomination.programId()).append(',')
-                .append(nomination.employeeId()).append(',').append(nomination.status()).append(',')
-                .append(nomination.remarks() == null ? "" : nomination.remarks()).append('\n'));
+        list().items().forEach(
+                nomination -> csv.append(nomination.id()).append(',').append(nomination.programId()).append(',')
+                        .append(nomination.employeeId()).append(',').append(nomination.status()).append(',')
+                        .append(nomination.remarks() == null ? "" : nomination.remarks()).append('\n'));
         return csv.toString().getBytes(StandardCharsets.UTF_8);
     }
 
@@ -558,6 +654,7 @@ public class NominationsService {
     }
 
     private NominationResponse toResponse(Long id, NominationRequest request) {
-        return new NominationResponse(id, request.programId(), request.employeeId(), request.status(), request.remarks(), null, null, null, null);
+        return new NominationResponse(id, request.programId(), request.employeeId(), request.status(),
+                request.remarks(), null, null, null, null);
     }
 }

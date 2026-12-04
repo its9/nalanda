@@ -288,8 +288,8 @@ function EmployeeManagement({ onApiState, searchQuery = '' }) {
         </div>
         <div className="page-actions">
           <button type="button" className="action-primary" onClick={() => setShowForm(true)}>＋ Add Employee</button>
-          <button type="button" className="action-secondary" onClick={() => importInput.current?.click()}>↥ Import (Excel)</button>
-          <input ref={importInput} type="file" accept=".xlsx,.xls" hidden onChange={handleImport} />
+          <button type="button" className="action-secondary" onClick={() => importInput.current?.click()}>↥ Import CSV / Excel</button>
+          <input ref={importInput} type="file" accept=".csv,.xls,.xlsx" hidden onChange={handleImport} />
           <button type="button" className="action-secondary" onClick={handleExport}>▣ Export</button>
         </div>
       </div>

@@ -18,6 +18,9 @@ public class ProgramTypeEntity {
     @Column(name = "type_name", nullable = false, unique = true, length = 50)
     private String typeName;
 
+    @Column(name = "description", columnDefinition = "TEXT")
     private String description;
+
+    @Column(name = "status", length = 20)
     private String status;
 }

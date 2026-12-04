@@ -22,6 +22,7 @@ import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.nalanda.api.common.csv.CsvParser;
 import com.nalanda.api.feature.programs.ProgramImportRow;
 import com.nalanda.api.feature.programs.ProgramsService;
 
@@ -58,12 +59,40 @@ public class ExcelService {
         return new ExcelImportResponse(1, source, "Excel file accepted for " + source);
     }
 
+    public List<List<String>> previewTrainingMaster(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new IllegalArgumentException("Select a non-empty Training Master file to import");
+        }
+        String filename = file.getOriginalFilename();
+        String normalizedFilename = filename == null ? "" : filename.toLowerCase(Locale.ROOT);
+        try {
+            List<List<String>> rows;
+            if (normalizedFilename.endsWith(".csv")) {
+                rows = CsvParser.parse(new String(file.getBytes(), StandardCharsets.UTF_8));
+            } else if (normalizedFilename.endsWith(".xls") || normalizedFilename.endsWith(".xlsx")) {
+                rows = readWorkbook(file);
+            } else {
+                throw new IllegalArgumentException("Training Master files must be CSV, XLS, or XLSX");
+            }
+            if (rows.isEmpty()) {
+                throw new IllegalArgumentException("The Training Master file is empty");
+            }
+            return rows;
+        } catch (IOException | RuntimeException exception) {
+            if (exception instanceof IllegalArgumentException argumentException) {
+                throw argumentException;
+            }
+            throw new IllegalArgumentException("Unable to read the Training Master file: "
+                    + exception.getMessage(), exception);
+        }
+    }
+
     private ExcelImportResponse importPrograms(MultipartFile file) {
         List<List<String>> rows;
         try {
             String filename = file.getOriginalFilename();
             if (filename != null && filename.toLowerCase(Locale.ROOT).endsWith(".csv")) {
-                rows = parseCsv(new String(file.getBytes(), StandardCharsets.UTF_8));
+                rows = CsvParser.parse(new String(file.getBytes(), StandardCharsets.UTF_8));
             } else {
                 rows = readWorkbook(file);
             }
@@ -215,46 +244,6 @@ public class ExcelService {
     private String value(Map<String, Integer> columns, List<String> values, String name) {
         Integer index = columns.get(name);
         return index == null || index >= values.size() ? "" : values.get(index).trim();
-    }
-
-    private List<List<String>> parseCsv(String csv) {
-        String content = csv.startsWith("\uFEFF") ? csv.substring(1) : csv;
-        List<List<String>> rows = new ArrayList<>();
-        List<String> row = new ArrayList<>();
-        StringBuilder field = new StringBuilder();
-        boolean quoted = false;
-        for (int index = 0; index < content.length(); index++) {
-            char character = content.charAt(index);
-            if (quoted) {
-                if (character == '"' && index + 1 < content.length() && content.charAt(index + 1) == '"') {
-                    field.append('"');
-                    index++;
-                } else if (character == '"') {
-                    quoted = false;
-                } else {
-                    field.append(character);
-                }
-            } else if (character == '"' && field.isEmpty()) {
-                quoted = true;
-            } else if (character == ',') {
-                row.add(field.toString());
-                field.setLength(0);
-            } else if (character == '\n' || character == '\r') {
-                row.add(field.toString());
-                field.setLength(0);
-                if (!row.stream().allMatch(String::isBlank)) rows.add(row);
-                row = new ArrayList<>();
-                if (character == '\r' && index + 1 < content.length() && content.charAt(index + 1) == '\n') index++;
-            } else {
-                field.append(character);
-            }
-        }
-        if (quoted) throw new IllegalArgumentException("The CSV file contains an unterminated quoted field");
-        if (!row.isEmpty() || !field.isEmpty()) {
-            row.add(field.toString());
-            if (!row.stream().allMatch(String::isBlank)) rows.add(row);
-        }
-        return rows;
     }
 
     private String toCsv(List<String> headers, List<List<String>> rows) {

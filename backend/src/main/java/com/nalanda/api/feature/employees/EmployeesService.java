@@ -4,6 +4,7 @@ package com.nalanda.api.feature.employees;
 /* Business workflows for the employees feature; coordinates persistence and related services. */
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -28,6 +29,7 @@ import jakarta.validation.Validator;
 
 import com.nalanda.api.common.ConflictException;
 import com.nalanda.api.common.ResourceNotFoundException;
+import com.nalanda.api.common.csv.CsvParser;
 import com.nalanda.api.feature.attendance.AttendanceListResponse;
 import com.nalanda.api.feature.attendance.AttendanceService;
 
@@ -143,61 +145,19 @@ public class EmployeesService {
         }
         int imported = 0;
         List<String> duplicateEmployeeIds = new ArrayList<>();
-        DataFormatter formatter = new DataFormatter();
-        try (InputStream input = file.getInputStream(); Workbook workbook = WorkbookFactory.create(input)) {
-            Sheet sheet = workbook.getSheetAt(0);
-            int headerRowIndex = findHeaderRow(sheet, formatter);
-            Map<String, Integer> columns = columns(sheet.getRow(headerRowIndex), formatter);
-            requireColumns(columns, "employeeid", "name", "sbu", "unit");
-            for (int rowIndex = headerRowIndex + 1; rowIndex <= sheet.getLastRowNum(); rowIndex++) {
-                Row row = sheet.getRow(rowIndex);
-                if (row == null || blank(row, formatter)) {
-                    continue;
-                }
-                String legacyEmail = value(row, columns, "email", formatter);
-                String belEmail = value(row, columns, "belemail", formatter);
-                String personalEmail = value(row, columns, "personalemail", formatter);
-                String employeeId = value(row, columns, "employeeid", formatter);
-                if (repository.existsByEmployeeId(employeeId)) {
-                    duplicateEmployeeIds.add(employeeId);
-                    continue;
-                }
-                LocalDate joiningDate = joiningDate(row, columns, formatter);
-                boolean legacyBelEmail = legacyEmail != null
-                        && legacyEmail.toLowerCase(Locale.ROOT).endsWith("@bel.co.in");
-                if ((belEmail == null || belEmail.isBlank()) && legacyBelEmail) {
-                    belEmail = legacyEmail;
-                }
-                if ((personalEmail == null || personalEmail.isBlank()) && legacyEmail != null
-                        && !legacyBelEmail) {
-                    personalEmail = legacyEmail;
-                }
-                ensureBelEmailAvailable(belEmail, null);
-                EmployeeRequest request = new EmployeeRequest(
-                        employeeId,
-                        value(row, columns, "name", formatter),
-                        value(row, columns, "sbu", formatter),
-                        value(row, columns, "unit", formatter),
-                        belEmail,
-                        personalEmail,
-                        value(row, columns, "phone", formatter),
-                        value(row, columns, "internalphone", formatter),
-                        value(row, columns, "designation", formatter),
-                        joiningDate,
-                        defaultStatus(value(row, columns, "status", formatter)));
-                var violations = validator.validate(request);
-                if (!violations.isEmpty()) {
-                    String errors = violations.stream()
-                            .map(violation -> violation.getPropertyPath() + ": " + violation.getMessage())
-                            .sorted()
-                            .collect(java.util.stream.Collectors.joining(", "));
-                    throw new IllegalArgumentException("Invalid employee data on row " + (rowIndex + 1) + ": " + errors);
-                }
-                repository.create(request);
-                imported++;
+        String filename = file.getOriginalFilename();
+        String normalizedFilename = filename == null ? "" : filename.toLowerCase(Locale.ROOT);
+        try {
+            if (normalizedFilename.endsWith(".csv")) {
+                imported = importCsv(CsvParser.parse(new String(file.getBytes(), StandardCharsets.UTF_8)),
+                        duplicateEmployeeIds);
+            } else if (normalizedFilename.endsWith(".xls") || normalizedFilename.endsWith(".xlsx")) {
+                imported = importWorkbook(file.getInputStream(), duplicateEmployeeIds);
+            } else {
+                throw new IllegalArgumentException("Employee files must be CSV, XLS, or XLSX");
             }
         } catch (IOException | RuntimeException error) {
-            throw new IllegalArgumentException("Employee Excel import failed: " + error.getMessage(), error);
+            throw new IllegalArgumentException("Employee import failed: " + error.getMessage(), error);
         }
         String message = imported + " employees imported";
         if (!duplicateEmployeeIds.isEmpty()) {
@@ -205,6 +165,110 @@ public class EmployeesService {
                     + String.join(", ", duplicateEmployeeIds);
         }
         return new EmployeeImportResponse(imported, message);
+    }
+
+    private int importWorkbook(InputStream input, List<String> duplicateEmployeeIds) throws IOException {
+        int imported = 0;
+        DataFormatter formatter = new DataFormatter();
+        try (InputStream source = input; Workbook workbook = WorkbookFactory.create(source)) {
+            if (workbook.getNumberOfSheets() == 0) {
+                throw new IllegalArgumentException("The Excel file has no worksheets");
+            }
+            Sheet sheet = workbook.getSheetAt(0);
+            int headerRowIndex = findHeaderRow(sheet, formatter);
+            Map<String, Integer> columns = columns(sheet.getRow(headerRowIndex), formatter);
+            requireColumns(columns, "employeeid", "name", "sbu", "unit");
+            for (int rowIndex = headerRowIndex + 1; rowIndex <= sheet.getLastRowNum(); rowIndex++) {
+                Row row = sheet.getRow(rowIndex);
+                if (row == null || blank(row, formatter)) continue;
+                ImportEmployeeRow employee = new ImportEmployeeRow(
+                        value(row, columns, "employeeid", formatter),
+                        value(row, columns, "name", formatter),
+                        value(row, columns, "sbu", formatter),
+                        value(row, columns, "unit", formatter),
+                        value(row, columns, "email", formatter),
+                        value(row, columns, "belemail", formatter),
+                        value(row, columns, "personalemail", formatter),
+                        value(row, columns, "phone", formatter),
+                        value(row, columns, "internalphone", formatter),
+                        value(row, columns, "designation", formatter),
+                        joiningDate(row, columns, formatter),
+                        value(row, columns, "status", formatter));
+                if (importEmployee(employee, rowIndex + 1, duplicateEmployeeIds)) imported++;
+            }
+        }
+        return imported;
+    }
+
+    private int importCsv(List<List<String>> rows, List<String> duplicateEmployeeIds) {
+        if (rows.isEmpty()) throw new IllegalArgumentException("The employee CSV file is empty");
+        int headerRowIndex = findHeaderRow(rows);
+        Map<String, Integer> columns = columns(rows.get(headerRowIndex));
+        requireColumns(columns, "employeeid", "name", "sbu", "unit");
+        int imported = 0;
+        for (int rowIndex = headerRowIndex + 1; rowIndex < rows.size(); rowIndex++) {
+            List<String> row = rows.get(rowIndex);
+            if (blank(row)) continue;
+            String joiningDateValue = value(row, columns, "joiningdate");
+            LocalDate joiningDate = joiningDateValue == null || joiningDateValue.isBlank()
+                    ? null : LocalDate.parse(joiningDateValue);
+            ImportEmployeeRow employee = new ImportEmployeeRow(
+                    value(row, columns, "employeeid"),
+                    value(row, columns, "name"),
+                    value(row, columns, "sbu"),
+                    value(row, columns, "unit"),
+                    value(row, columns, "email"),
+                    value(row, columns, "belemail"),
+                    value(row, columns, "personalemail"),
+                    value(row, columns, "phone"),
+                    value(row, columns, "internalphone"),
+                    value(row, columns, "designation"),
+                    joiningDate,
+                    value(row, columns, "status"));
+            if (importEmployee(employee, rowIndex + 1, duplicateEmployeeIds)) imported++;
+        }
+        return imported;
+    }
+
+    private boolean importEmployee(ImportEmployeeRow row, int rowNumber, List<String> duplicateEmployeeIds) {
+        if (repository.existsByEmployeeId(row.employeeId())) {
+            duplicateEmployeeIds.add(row.employeeId());
+            return false;
+        }
+        String belEmail = row.belEmail();
+        String personalEmail = row.personalEmail();
+        boolean legacyBelEmail = row.legacyEmail() != null
+                && row.legacyEmail().toLowerCase(Locale.ROOT).endsWith("@bel.co.in");
+        if ((belEmail == null || belEmail.isBlank()) && legacyBelEmail) {
+            belEmail = row.legacyEmail();
+        }
+        if ((personalEmail == null || personalEmail.isBlank()) && row.legacyEmail() != null
+                && !legacyBelEmail) {
+            personalEmail = row.legacyEmail();
+        }
+        ensureBelEmailAvailable(belEmail, null);
+        EmployeeRequest request = new EmployeeRequest(
+                row.employeeId(),
+                row.name(),
+                row.sbu(),
+                row.unit(),
+                belEmail,
+                personalEmail,
+                row.phone(),
+                row.internalPhone(),
+                row.designation(),
+                row.joiningDate(),
+                defaultStatus(row.status()));
+        var violations = validator.validate(request);
+        if (!violations.isEmpty()) {
+            String errors = violations.stream()
+                    .map(violation -> violation.getPropertyPath() + ": " + violation.getMessage())
+                    .sorted()
+                    .collect(java.util.stream.Collectors.joining(", "));
+            throw new IllegalArgumentException("Invalid employee data on row " + rowNumber + ": " + errors);
+        }
+        repository.create(request);
+        return true;
     }
 
     private int findHeaderRow(Sheet sheet, DataFormatter formatter) {
@@ -219,47 +283,75 @@ public class EmployeesService {
         return 0;
     }
 
+    private int findHeaderRow(List<List<String>> rows) {
+        int lastCandidate = Math.min(rows.size() - 1, 10);
+        for (int rowIndex = 0; rowIndex <= lastCandidate; rowIndex++) {
+            Map<String, Integer> candidate = columns(rows.get(rowIndex));
+            if (candidate.containsKey("employeeid") && candidate.containsKey("name")
+                    && candidate.containsKey("sbu") && candidate.containsKey("unit")) {
+                return rowIndex;
+            }
+        }
+        return 0;
+    }
+
     private Map<String, Integer> columns(Row header, DataFormatter formatter) {
         if (header == null) {
-            throw new IllegalArgumentException("The Excel file has no header row");
+            throw new IllegalArgumentException("The employee file has no header row");
         }
-        Map<String, Integer> columns = new HashMap<>();
+        List<String> headers = new ArrayList<>();
         for (int cellIndex = 0; cellIndex < header.getLastCellNum(); cellIndex++) {
-            String name = formatter.formatCellValue(header.getCell(cellIndex));
+            headers.add(formatter.formatCellValue(header.getCell(cellIndex)));
+        }
+        return columns(headers);
+    }
+
+    private Map<String, Integer> columns(List<String> headers) {
+        Map<String, Integer> columns = new HashMap<>();
+        for (int cellIndex = 0; cellIndex < headers.size(); cellIndex++) {
+            String name = headers.get(cellIndex);
             if (!name.isBlank()) {
-                String normalized = normalize(name);
-                columns.put(normalized, cellIndex);
-                if (normalized.equals("employeenumber")) columns.putIfAbsent("employeeid", cellIndex);
-                if (normalized.equals("employeename")) columns.putIfAbsent("name", cellIndex);
-                if (normalized.equals("dept") || normalized.equals("deptcode") || normalized.equals("deptname")
-                        || normalized.equals("departmentcode") || normalized.equals("departmentname")
-                    || normalized.equals("departmentcodeorname") || normalized.contains("department")) {
-                    columns.putIfAbsent("sbu", cellIndex);
-                }
-                if (normalized.equals("unitcode") || normalized.equals("unitname")
-                    || normalized.equals("unitcodeorname") || normalized.contains("unit")) {
-                    columns.putIfAbsent("unit", cellIndex);
-                }
-                if (normalized.equals("strategicbusinessunit")) {
-                    columns.putIfAbsent("sbu", cellIndex);
-                }
-                if (normalized.equals("internalphonenumber") || normalized.equals("internalphone")) {
-                    columns.putIfAbsent("internalphone", cellIndex);
-                }
-                if (normalized.equals("corporateemail") || normalized.equals("workemail")) {
-                    columns.putIfAbsent("belemail", cellIndex);
-                }
+                addColumnAliases(columns, normalize(name), cellIndex);
             }
         }
         return columns;
     }
 
+    private void addColumnAliases(Map<String, Integer> columns, String normalized, int cellIndex) {
+        columns.put(normalized, cellIndex);
+        if (normalized.equals("employeenumber")) columns.putIfAbsent("employeeid", cellIndex);
+        if (normalized.equals("employeename")) columns.putIfAbsent("name", cellIndex);
+        if (normalized.equals("dept") || normalized.equals("deptcode") || normalized.equals("deptname")
+                || normalized.equals("departmentcode") || normalized.equals("departmentname")
+                || normalized.equals("departmentcodeorname") || normalized.contains("department")) {
+            columns.putIfAbsent("sbu", cellIndex);
+        }
+        if (normalized.equals("unitcode") || normalized.equals("unitname")
+                || normalized.equals("unitcodeorname") || normalized.contains("unit")) {
+            columns.putIfAbsent("unit", cellIndex);
+        }
+        if (normalized.equals("strategicbusinessunit")) {
+            columns.putIfAbsent("sbu", cellIndex);
+        }
+        if (normalized.equals("internalphonenumber") || normalized.equals("internalphone")) {
+            columns.putIfAbsent("internalphone", cellIndex);
+        }
+        if (normalized.equals("corporateemail") || normalized.equals("workemail")) {
+            columns.putIfAbsent("belemail", cellIndex);
+        }
+    }
+
     private void requireColumns(Map<String, Integer> columns, String... required) {
         for (String column : required) {
             if (!columns.containsKey(column)) {
-                throw new IllegalArgumentException("Missing required Excel column: " + column);
+                throw new IllegalArgumentException("Missing required employee column: " + column);
             }
         }
+    }
+
+    private String value(List<String> row, Map<String, Integer> columns, String column) {
+        Integer cellIndex = columns.get(column);
+        return cellIndex == null || cellIndex >= row.size() ? null : row.get(cellIndex).trim();
     }
 
     private String value(Row row, Map<String, Integer> columns, String column, DataFormatter formatter) {
@@ -291,12 +383,31 @@ public class EmployeesService {
         return true;
     }
 
+    private boolean blank(List<String> row) {
+        return row.stream().allMatch(String::isBlank);
+    }
+
     private String defaultStatus(String status) {
         return status == null || status.isBlank() ? "ACTIVE" : status.toUpperCase(Locale.ROOT);
     }
 
     private String normalize(String value) {
         return value.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+    }
+
+    private record ImportEmployeeRow(
+            String employeeId,
+            String name,
+            String sbu,
+            String unit,
+            String legacyEmail,
+            String belEmail,
+            String personalEmail,
+            String phone,
+            String internalPhone,
+            String designation,
+            LocalDate joiningDate,
+            String status) {
     }
 
     public byte[] export() {

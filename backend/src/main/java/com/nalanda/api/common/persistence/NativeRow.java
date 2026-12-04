@@ -50,6 +50,29 @@ public final class NativeRow {
         return number(value(column)).intValue();
     }
 
+    public boolean getBoolean(String column) {
+        Object value = value(column);
+        if (value == null) {
+            return false;
+        }
+        if (value instanceof Boolean booleanValue) {
+            return booleanValue;
+        }
+        if (value instanceof Number number) {
+            return number.intValue() != 0;
+        }
+        if (value instanceof CharSequence text) {
+            return switch (text.toString().trim().toLowerCase(Locale.ROOT)) {
+                case "true", "1" -> true;
+                case "false", "0" -> false;
+                default -> throw new IllegalArgumentException(
+                        "Unsupported boolean value for " + column + ": " + value);
+            };
+        }
+        throw new IllegalArgumentException(
+                "Unsupported boolean value for " + column + ": " + value.getClass().getName());
+    }
+
     public double getDouble(String column) {
         return number(value(column)).doubleValue();
     }

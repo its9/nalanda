@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import com.nalanda.api.common.ConflictException;
 import com.nalanda.api.common.persistence.JpaNativeQuery;
 import com.nalanda.api.common.persistence.NativeRowMapper;
+import com.nalanda.api.repository.NominationRepository;
 import org.mockito.ArgumentMatchers;
 import org.springframework.mock.web.MockMultipartFile;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -208,6 +209,30 @@ class NominationsServiceTest {
 
         assertFalse(result.alreadyAttendedPreviousYear());
         assertEquals(null, result.message());
+    }
+
+    @Test
+    void mapsPreviousTrainingHistoryFromTheNominationRepository() {
+        JpaNativeQuery jdbc = mock(JpaNativeQuery.class);
+        NominationRepository repository = mock(NominationRepository.class);
+        Long trainingId = 44L;
+        Long currentProgramId = 12L;
+        LocalDate attendanceDate = LocalDate.of(2025, 6, 15);
+        when(repository.findPreviousTrainingHistory(trainingId, currentProgramId))
+                .thenReturn(List.<Object[]>of(
+                        new Object[] {34L, "Employee 34", java.sql.Date.valueOf(attendanceDate),
+                                "PRESENT", "Safety Essentials"},
+                        new Object[] {56L, "Employee 56", null, null, "Safety Essentials"}));
+
+        List<PreviousTrainingHistoryResponse> result = new NominationsService(jdbc, repository)
+                .previousTrainingHistory(trainingId, currentProgramId);
+
+        assertEquals(List.of(
+                new PreviousTrainingHistoryResponse("34", "Employee 34", attendanceDate,
+                        "PRESENT", "Safety Essentials"),
+                new PreviousTrainingHistoryResponse("56", "Employee 56", null,
+                        null, "Safety Essentials")), result);
+        verify(repository).findPreviousTrainingHistory(trainingId, currentProgramId);
     }
 
     @Test

@@ -184,4 +184,30 @@ class EmployeesServiceTest {
                         && employee.sbuCode().equals("QUALITY")
                         && LocalDate.of(2026, 12, 1).equals(employee.joiningDate())));
     }
+
+    @Test
+    void importsEmployeesFromCsvAndSkipsExistingIds() {
+        EmployeesRepository repository = org.mockito.Mockito.mock(EmployeesRepository.class);
+        when(repository.existsByEmployeeId("100")).thenReturn(true);
+        when(repository.existsByEmployeeId("200")).thenReturn(false);
+        EmployeesService service = new EmployeesService(repository,
+                org.mockito.Mockito.mock(AttendanceService.class), validator);
+        MockMultipartFile file = new MockMultipartFile("file", "employees.csv", "text/csv",
+                ("employeeId,name,sbu,unit,email,phone,joiningDate\n"
+                + "100,Existing Employee,Quality,Quality Wing,existing@bel.co.in,1234567890,2026-11-15\n"
+                + "200,\"New, Employee\",Quality,Quality Wing,new@bel.co.in,0123456789,2026-12-01\n")
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        EmployeeImportResponse response = service.importFile(file);
+
+        assertEquals(1, response.imported());
+        assertEquals("1 employees imported; skipped duplicate employee ID(s) already in the database: 100",
+                response.message());
+        verify(repository).create(org.mockito.ArgumentMatchers.argThat(
+                employee -> employee.employeeId().equals("200")
+                        && employee.name().equals("New, Employee")
+                        && employee.sbuCode().equals("QUALITY")
+                        && employee.phone().equals("0123456789")
+                        && LocalDate.of(2026, 12, 1).equals(employee.joiningDate())));
+    }
 }

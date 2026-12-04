@@ -1,6 +1,18 @@
 // React UI for program settings page; owns the view interactions and calls shared API helpers as needed.
-import { useEffect, useMemo, useState } from 'react'
-import { getSettings, updateSettings } from '../api/dashboardApi'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  createTrainingMaster,
+  createUnit,
+  deleteTrainingMaster,
+  deleteUnit,
+  getSettings,
+  getTrainingMaster,
+  getUnits,
+  updateSettings,
+  updateTrainingMaster,
+  updateUnit,
+} from '../api/dashboardApi'
+import ConfirmDialog from './ConfirmDialog'
 
 const initialCategories = [
   { id: 1, name: 'Technical', description: 'Technical skill development', status: 'Active' },
@@ -47,12 +59,78 @@ const initialCodeFormat = {
 }
 
 const initialStatuses = ['Planned', 'Ongoing', 'Completed', 'Cancelled', 'Postponed']
+const standardRepeatIntervals = [1, 2, 3, 5, 10]
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080/api'
 
 function download(path, filename) {
   const link = document.createElement('a')
-  link.href = `${import.meta.env.VITE_API_URL || 'http://localhost:8080/api'}${path}`
+  link.href = `${API_BASE_URL}${path}`
   link.download = filename
   link.click()
+}
+
+function parseCsv(content) {
+  const text = content.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
+  const rows = []
+  let row = []
+  let value = ''
+  let quoted = false
+
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text[index]
+    if (quoted) {
+      if (character === '"' && text[index + 1] === '"') {
+        value += '"'
+        index += 1
+      } else if (character === '"') {
+        quoted = false
+      } else {
+        value += character
+      }
+    } else if (character === '"' && value === '') {
+      quoted = true
+    } else if (character === ',') {
+      row.push(value)
+      value = ''
+    } else if (character === '\n') {
+      row.push(value)
+      if (row.some((cell) => cell.trim())) rows.push(row)
+      row = []
+      value = ''
+    } else {
+      value += character
+    }
+  }
+
+  if (quoted) throw new Error('The CSV file contains an unclosed quoted field.')
+  if (value || row.length) {
+    row.push(value)
+    if (row.some((cell) => cell.trim())) rows.push(row)
+  }
+  return rows
+}
+
+function exportTrainingMaster(trainings, filename = 'training-master.csv') {
+  const headers = ['Training Code', 'Training Name', 'Description', 'Repeat After (Years)', 'Active']
+  const csvCell = (value) => {
+    const text = String(value ?? '')
+    const safeText = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text
+    return `"${safeText.replaceAll('"', '""')}"`
+  }
+  const rows = trainings.map((training) => [
+    training.code,
+    training.name,
+    training.description,
+    training.repeatAfterYears,
+    training.active ? 'TRUE' : 'FALSE',
+  ])
+  const content = `\uFEFF${[headers, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n')}`
+  const url = URL.createObjectURL(new Blob([content], { type: 'text/csv;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
 function ProgramSettingsPage() {
@@ -155,13 +233,15 @@ function ProgramSettingsPage() {
   return (
     <section className="program-settings-page">
       <div className="settings-page-header">
-        <div className="settings-title-wrap"><div className="settings-icon">⚙</div><div><h2>Program Settings</h2><p>Configure program categories, default values, approval workflow and other program related settings.</p></div></div>
-        <div className="settings-breadcrumb">Settings {'>'} Program Settings</div>
+        <div className="settings-title-wrap"><div className="settings-icon">⚙</div><div><h2>{activeTab === 'Units' ? 'Unit Management' : activeTab === 'Training Master' ? 'Training Master' : 'Program Settings'}</h2><p>{activeTab === 'Units' ? 'Add organizational units used by employees and SBU management.' : activeTab === 'Training Master' ? 'Manage reusable training courses and their renewal intervals.' : 'Configure program categories, default values, approval workflow and other program related settings.'}</p></div></div>
+        <div className="settings-breadcrumb">Settings {'>'} {activeTab}</div>
       </div>
       <nav className="settings-tabs" aria-label="Program settings tabs">
-        {['General', 'Program Settings', 'Nomination Settings', 'Attendance Settings', 'Hall Settings', 'Approval Workflow', 'Notifications'].map((tab) => <button key={tab} type="button" className={`settings-tab ${tab === activeTab ? 'active' : ''}`} onClick={() => setActiveTab(tab)}>{tab}</button>)}
+        {['General', 'Program Settings', 'Units', 'Training Master', 'Nomination Settings', 'Attendance Settings', 'Hall Settings', 'Approval Workflow', 'Notifications'].map((tab) => <button key={tab} type="button" className={`settings-tab ${tab === activeTab ? 'active' : ''}`} onClick={() => setActiveTab(tab)}>{tab}</button>)}
       </nav>
-      {activeTab !== 'Program Settings' && <SettingsSection tab={activeTab} />}
+      {activeTab === 'Units' && <UnitSettings />}
+      {activeTab === 'Training Master' && <TrainingMasterSettings />}
+      {activeTab !== 'Program Settings' && activeTab !== 'Units' && activeTab !== 'Training Master' && <SettingsSection tab={activeTab} />}
       {activeTab === 'Program Settings' && <>
       {message && <p className="settings-feedback success-message">{message}</p>}
       {error && <p className="settings-feedback error-message">{error}</p>}
@@ -224,6 +304,580 @@ function ProgramSettingsPage() {
       </div>
       </>}
     </section>
+  )
+}
+
+function UnitSettings() {
+  const [units, setUnits] = useState([])
+  const [form, setForm] = useState({ code: '', name: '', description: '' })
+  const [editingUnit, setEditingUnit] = useState(null)
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+
+  useEffect(() => {
+    getUnits()
+      .then((response) => setUnits(response.items || []))
+      .catch((requestError) => setError(requestError.message))
+      .finally(() => setLoading(false))
+  }, [])
+
+  async function submit(event) {
+    event.preventDefault()
+    setSaving(true)
+    setError('')
+    setMessage('')
+    try {
+      const request = {
+        ...form,
+        code: form.code.trim().toUpperCase(),
+        name: form.name.trim(),
+        description: form.description.trim(),
+      }
+      const unit = editingUnit
+        ? await updateUnit(editingUnit.id, request)
+        : await createUnit(request)
+      setUnits((current) => (editingUnit
+        ? current.map((item) => item.id === unit.id ? unit : item)
+        : [...current, unit]).sort((first, second) => first.name.localeCompare(second.name)))
+      setForm({ code: '', name: '', description: '' })
+      setMessage(`${unit.name} was ${editingUnit ? 'updated' : 'added'} successfully.`)
+      setEditingUnit(null)
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function editUnit(unit) {
+    setEditingUnit(unit)
+    setForm({ code: unit.code, name: unit.name, description: unit.description || '' })
+    setError('')
+    setMessage('')
+  }
+
+  function cancelEdit() {
+    setEditingUnit(null)
+    setForm({ code: '', name: '', description: '' })
+    setError('')
+  }
+
+  async function removeUnit() {
+    if (!deleteTarget) return
+    setError('')
+    setMessage('')
+    try {
+      await deleteUnit(deleteTarget.id)
+      setUnits((current) => current.filter((unit) => unit.id !== deleteTarget.id))
+      setMessage(`${deleteTarget.name} was deleted.`)
+      if (editingUnit?.id === deleteTarget.id) cancelEdit()
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setDeleteTarget(null)
+    }
+  }
+
+  const unitForm = (
+    <form className={`unit-settings-form ${editingUnit ? 'employee-modal master-data-modal' : ''}`} onSubmit={submit}>
+      {editingUnit && <div className="panel-title"><span className="panel-label">Edit Unit</span><button type="button" className="close-detail" aria-label="Close unit editor" onClick={cancelEdit}>×</button></div>}
+      <label>
+        <span>Unit Name <span className="required-mark" aria-hidden="true">*</span></span>
+        <input required maxLength={100} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
+      </label>
+      <label>
+        <span>Unit Code <span className="required-mark" aria-hidden="true">*</span></span>
+        <input required maxLength={20} value={form.code} onChange={(event) => setForm({ ...form, code: event.target.value.toUpperCase() })} />
+      </label>
+      <label className="unit-description-field">
+        <span>Description</span>
+        <textarea rows="3" value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} />
+      </label>
+      {error && <p className="settings-feedback error-message" role="alert">{error}</p>}
+      {message && !editingUnit && <p className="settings-feedback success-message" role="status">{message}</p>}
+      <div className="unit-form-actions">
+        <button type="submit" className="primary-btn" disabled={saving}>{saving ? 'Saving...' : editingUnit ? 'Save Changes' : 'Add Unit'}</button>
+        {editingUnit && <button type="button" className="action-secondary" onClick={cancelEdit} disabled={saving}>Cancel</button>}
+      </div>
+    </form>
+  )
+
+  return (
+    <div className="settings-top-grid unit-settings-grid">
+      {!editingUnit && <div className="settings-card settings-card-large">
+        <div className="card-header"><h3>Add Unit</h3></div>
+        {unitForm}
+      </div>}
+      <div className="settings-card settings-card-large">
+        <div className="card-header"><h3>Units</h3><span>{units.length} total</span></div>
+        <div className="table-wrap">
+          {loading ? <p className="empty-table">Loading units...</p>
+            : error && !units.length ? <p className="empty-table">{error}</p>
+              : units.length ? <table>
+                <thead><tr><th>Unit Name</th><th>Unit Code</th><th>Description</th><th>Status</th><th>Actions</th></tr></thead>
+                <tbody>{units.map((unit) => <tr key={unit.id}>
+                  <td>{unit.name}</td>
+                  <td>{unit.code}</td>
+                  <td>{unit.description || '-'}</td>
+                  <td><span className="status-pill success">{unit.status}</span></td>
+                  <td><div className="unit-row-actions">
+                    <button type="button" className="action-secondary" onClick={() => editUnit(unit)}>Edit</button>
+                    <button type="button" className="delete-action" onClick={() => setDeleteTarget(unit)}>Delete</button>
+                  </div></td>
+                </tr>)}</tbody>
+              </table>
+                : <p className="empty-table">No units found. Add the first unit using the form.</p>}
+        </div>
+      </div>
+      {deleteTarget && <ConfirmDialog
+        message={`Delete ${deleteTarget.name}? It cannot be deleted while SBUs are assigned to it.`}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={removeUnit}
+      />}
+      {editingUnit && <div className="employee-modal-backdrop" role="presentation">{unitForm}</div>}
+    </div>
+  )
+}
+
+function TrainingMasterSettings() {
+  const [trainings, setTrainings] = useState([])
+  const [form, setForm] = useState({
+    code: '',
+    name: '',
+    description: '',
+    repeatAfterYears: '',
+    active: true,
+  })
+  const [editingTraining, setEditingTraining] = useState(null)
+  const [customRepeatInterval, setCustomRepeatInterval] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+  const [importing, setImporting] = useState(false)
+  const [exportingExcel, setExportingExcel] = useState(false)
+  const [importMessage, setImportMessage] = useState('')
+  const [importError, setImportError] = useState('')
+  const [importPreview, setImportPreview] = useState(null)
+  const importInput = useRef(null)
+
+  useEffect(() => {
+    getTrainingMaster()
+      .then((response) => setTrainings(response.items || []))
+      .catch((requestError) => setError(requestError.message))
+      .finally(() => setLoading(false))
+  }, [])
+
+  const repeatYearOptions = [...new Set([
+    ...standardRepeatIntervals,
+    ...trainings.map((training) => training.repeatAfterYears)
+      .filter((years) => Number.isInteger(years) && years >= 0),
+  ])].sort((first, second) => first - second)
+
+  async function submit(event) {
+    event.preventDefault()
+    setSaving(true)
+    setError('')
+    setMessage('')
+    try {
+      const request = {
+        ...form,
+        code: form.code.trim().toUpperCase(),
+        name: form.name.trim(),
+        description: form.description.trim() || null,
+        repeatAfterYears: form.repeatAfterYears === '' ? null : Number(form.repeatAfterYears),
+      }
+      const training = editingTraining
+        ? await updateTrainingMaster(editingTraining.id, request)
+        : await createTrainingMaster(request)
+      setTrainings((current) => (editingTraining
+        ? current.map((item) => item.id === training.id ? training : item)
+        : [...current, training]).sort((first, second) => first.name.localeCompare(second.name)))
+      setMessage(`${training.name} was ${editingTraining ? 'updated' : 'added'} successfully.`)
+      resetForm()
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function resetForm() {
+    setEditingTraining(null)
+    setCustomRepeatInterval(false)
+    setForm({ code: '', name: '', description: '', repeatAfterYears: '', active: true })
+  }
+
+  function editTraining(training) {
+    setEditingTraining(training)
+    setForm({
+      code: training.code,
+      name: training.name,
+      description: training.description || '',
+      repeatAfterYears: training.repeatAfterYears == null ? '' : String(training.repeatAfterYears),
+      active: training.active,
+    })
+    setCustomRepeatInterval(false)
+    setError('')
+    setMessage('')
+  }
+
+  async function removeTraining() {
+    if (!deleteTarget) return
+    setError('')
+    setMessage('')
+    try {
+      await deleteTrainingMaster(deleteTarget.id)
+      setTrainings((current) => current.filter((training) => training.id !== deleteTarget.id))
+      setMessage(`${deleteTarget.name} was deleted.`)
+      if (editingTraining?.id === deleteTarget.id) resetForm()
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setDeleteTarget(null)
+    }
+  }
+
+  async function handleImport(event) {
+    const file = event.target.files?.[0]
+    if (!file) return
+
+    setImporting(true)
+    setImportMessage('')
+    setImportError('')
+    try {
+      const filename = file.name.toLowerCase()
+      let rows
+      if (filename.endsWith('.csv')) {
+        rows = parseCsv(await file.text())
+      } else if (filename.endsWith('.xls') || filename.endsWith('.xlsx')) {
+        const body = new FormData()
+        body.append('file', file)
+        const response = await fetch(`${API_BASE_URL}/import/training-master/preview`, {
+          method: 'POST',
+          body,
+        })
+        const result = await response.json().catch(() => ({}))
+        if (!response.ok) throw new Error(result.message || `Excel preview failed: ${response.status}`)
+        if (!Array.isArray(result.rows)) throw new Error('The server returned an invalid Excel preview.')
+        rows = result.rows
+      } else {
+        throw new Error('Please select a CSV, XLS, or XLSX file.')
+      }
+
+      if (!rows.length) throw new Error('The selected file is empty.')
+      const headers = rows[0].map((header) => header.trim().toLowerCase().replace(/[^a-z0-9]/g, ''))
+      const column = (...names) => headers.findIndex((header) => names.includes(header))
+      const codeColumn = column('code', 'trainingcode')
+      const nameColumn = column('name', 'trainingname')
+      const descriptionColumn = column('description')
+      const repeatColumn = column('repeatafteryears')
+      const activeColumn = column('active', 'status')
+      if (codeColumn < 0 || nameColumn < 0) {
+        throw new Error('CSV must include Training Code and Training Name columns.')
+      }
+
+      const seenCodes = new Set()
+      const existingByCode = new Map(trainings.map((training) => [
+        String(training.code || '').trim().toUpperCase(),
+        training,
+      ]))
+      const previewRows = []
+      for (let index = 1; index < rows.length; index += 1) {
+        const row = rows[index]
+        const value = (columnIndex) => columnIndex < 0 ? '' : String(row[columnIndex] || '').trim()
+        const code = value(codeColumn).toUpperCase()
+        const name = value(nameColumn)
+        const description = value(descriptionColumn)
+        const repeatValue = value(repeatColumn)
+        const activeValue = value(activeColumn).toLowerCase()
+        const issues = []
+        const duplicateInFile = code ? seenCodes.has(code) : false
+        if (code) seenCodes.add(code)
+        if (!code || !name) issues.push('Training Code and Training Name are required.')
+        if (code.length > 50 || name.length > 200) issues.push('Code must be at most 50 characters and name at most 200.')
+
+        let repeatAfterYears = null
+        if (repeatValue) {
+          if (!/^\d+$/.test(repeatValue) || Number(repeatValue) > 2147483647) {
+            issues.push('Repeat After (Years) must be a non-negative whole number.')
+          } else {
+            repeatAfterYears = Number(repeatValue)
+          }
+        }
+
+        const activeValues = {
+          true: true, '1': true, yes: true, active: true,
+          false: false, '0': false, no: false, inactive: false,
+        }
+        if (activeValue && !Object.hasOwn(activeValues, activeValue)) {
+          issues.push('Active must be TRUE/FALSE, YES/NO, 1/0, or Active/Inactive.')
+        }
+
+        const existing = existingByCode.get(code)
+        const status = issues.length ? 'invalid' : existing || duplicateInFile ? 'existing' : 'new'
+        const reason = issues.length
+          ? issues.join(' ')
+          : existing
+            ? `Code already exists${existing.name ? ` as "${existing.name}"` : ''}.`
+            : duplicateInFile ? 'Duplicate code in this file.' : ''
+        previewRows.push({
+          record: index + 1,
+          code,
+          name,
+          description: description || null,
+          repeatAfterYears,
+          active: activeValue ? activeValues[activeValue] : true,
+          status,
+          reason,
+        })
+      }
+
+      setImportPreview({ filename: file.name, rows: previewRows })
+    } catch (requestError) {
+      setImportError(requestError.message)
+    } finally {
+      event.target.value = ''
+      setImporting(false)
+    }
+  }
+
+  async function confirmImport(event) {
+    event.preventDefault()
+    if (!importPreview || importing) return
+
+    const newRows = importPreview.rows.filter((row) => row.status === 'new')
+    if (!newRows.length) {
+      setImportMessage('No new records to import. Existing and invalid records were skipped.')
+      setImportPreview(null)
+      return
+    }
+
+    setImporting(true)
+    setImportMessage('')
+    setImportError('')
+    const failures = []
+    let importedCount = 0
+    for (const row of newRows) {
+      try {
+        await createTrainingMaster({
+          code: row.code,
+          name: row.name,
+          description: row.description,
+          repeatAfterYears: row.repeatAfterYears,
+          active: row.active,
+        })
+        importedCount += 1
+      } catch (requestError) {
+        failures.push(`Record ${row.record}: ${requestError.message}`)
+      }
+    }
+
+    if (importedCount) {
+      try {
+        const response = await getTrainingMaster()
+        setTrainings(response.items || [])
+      } catch (requestError) {
+        failures.push(`Imported records, but the list could not be refreshed: ${requestError.message}`)
+      }
+    }
+
+    const existingCount = importPreview.rows.filter((row) => row.status === 'existing').length
+    const invalidCount = importPreview.rows.filter((row) => row.status === 'invalid').length
+    setImportMessage(
+      `${importedCount} new record${importedCount === 1 ? '' : 's'} imported; ${existingCount} existing and ${invalidCount} invalid record${existingCount + invalidCount === 1 ? '' : 's'} skipped.`,
+    )
+    if (failures.length) {
+      const remainingCount = failures.length - 5
+      setImportError(`${failures.slice(0, 5).join(' ')}${remainingCount > 0 ? ` And ${remainingCount} more error${remainingCount === 1 ? '' : 's'}.` : ''}`)
+    }
+    setImportPreview(null)
+    setImporting(false)
+  }
+
+  function handleExport(filename = 'training-master.csv', template = false) {
+    setImportMessage('')
+    setImportError('')
+    try {
+      exportTrainingMaster(template ? [] : trainings, filename)
+      setImportMessage(template
+        ? 'Training Master CSV template downloaded.'
+        : `${trainings.length} training record${trainings.length === 1 ? '' : 's'} exported successfully.`)
+    } catch (requestError) {
+      setImportError(requestError.message)
+    }
+  }
+
+  async function handleExcelExport() {
+    setImportMessage('')
+    setImportError('')
+    setExportingExcel(true)
+    try {
+      const response = await fetch(`${API_BASE_URL}/training-master/export.xlsx`)
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}))
+        throw new Error(result.message || `Excel export failed: ${response.status}`)
+      }
+      const url = URL.createObjectURL(await response.blob())
+      const link = document.createElement('a')
+      link.href = url
+      link.download = 'training-master.xlsx'
+      link.click()
+      window.setTimeout(() => URL.revokeObjectURL(url), 0)
+      setImportMessage(`${trainings.length} training record${trainings.length === 1 ? '' : 's'} exported successfully to Excel.`)
+    } catch (requestError) {
+      setImportError(requestError.message)
+    } finally {
+      setExportingExcel(false)
+    }
+  }
+
+  const importPreviewCounts = importPreview?.rows.reduce((counts, row) => {
+    counts[row.status] += 1
+    return counts
+  }, { new: 0, existing: 0, invalid: 0 })
+
+  const trainingForm = (
+    <form className={`unit-settings-form ${editingTraining ? 'employee-modal master-data-modal' : ''}`} onSubmit={submit}>
+      {editingTraining && <div className="panel-title"><span className="panel-label">Edit Training</span><button type="button" className="close-detail" aria-label="Close training editor" onClick={() => { resetForm(); setError(''); setMessage('') }}>×</button></div>}
+      <label>
+        <span>Training Name <span className="required-mark" aria-hidden="true">*</span></span>
+        <input required maxLength={200} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
+      </label>
+      <label>
+        <span>Training Code <span className="required-mark" aria-hidden="true">*</span></span>
+        <input required maxLength={50} value={form.code} onChange={(event) => setForm({ ...form, code: event.target.value.toUpperCase() })} />
+      </label>
+      <label>
+        <span>Repeat After (Years)</span>
+        <select
+          value={customRepeatInterval ? 'custom' : form.repeatAfterYears}
+          onChange={(event) => {
+            const value = event.target.value
+            setCustomRepeatInterval(value === 'custom')
+            if (value !== 'custom') setForm({ ...form, repeatAfterYears: value })
+          }}
+        >
+          <option value="">No repeat</option>
+          {repeatYearOptions.map((years) => <option key={years} value={years}>{years} {years === 1 ? 'year' : 'years'}</option>)}
+          <option value="custom">Custom...</option>
+        </select>
+        {customRepeatInterval && <input
+          type="number"
+          min="0"
+          step="1"
+          aria-label="Custom repeat interval in years"
+          value={form.repeatAfterYears}
+          onChange={(event) => setForm({ ...form, repeatAfterYears: event.target.value })}
+        />}
+      </label>
+      <label className="training-master-active">
+        <span>Active</span>
+        <input type="checkbox" checked={form.active} onChange={(event) => setForm({ ...form, active: event.target.checked })} />
+      </label>
+      <label className="unit-description-field">
+        <span>Description</span>
+        <textarea rows="3" value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} />
+      </label>
+      {error && <p className="settings-feedback error-message" role="alert">{error}</p>}
+      {message && !editingTraining && <p className="settings-feedback success-message" role="status">{message}</p>}
+      <div className="unit-form-actions">
+        <button type="submit" className="primary-btn" disabled={saving}>{saving ? 'Saving...' : editingTraining ? 'Save Changes' : 'Add Training'}</button>
+        {editingTraining && <button type="button" className="action-secondary" onClick={() => { resetForm(); setError(''); setMessage('') }} disabled={saving}>Cancel</button>}
+      </div>
+    </form>
+  )
+
+  return (
+    <div className="settings-top-grid unit-settings-grid">
+      {!editingTraining && <div className="settings-card settings-card-large">
+        <div className="card-header"><h3>Add Training</h3></div>
+        {trainingForm}
+      </div>}
+      <div className="settings-card settings-card-large">
+        <div className="card-header training-master-card-header">
+          <h3>Training Master</h3>
+          <div className="training-master-actions">
+            <span>{trainings.length} total</span>
+            <button type="button" className="action-secondary" onClick={() => importInput.current?.click()} disabled={loading || importing || exportingExcel}>{importing ? 'Preparing...' : 'Import CSV / Excel'}</button>
+            <input ref={importInput} type="file" accept=".csv,.xls,.xlsx" hidden onChange={handleImport} />
+            <button type="button" className="action-secondary" onClick={() => handleExport()} disabled={loading || importing || exportingExcel}>Export CSV</button>
+            <button type="button" className="action-secondary" onClick={handleExcelExport} disabled={loading || importing || exportingExcel}>{exportingExcel ? 'Exporting...' : 'Export Excel'}</button>
+            <button type="button" className="action-secondary" onClick={() => handleExport('training-master-template.csv', true)} disabled={loading || importing || exportingExcel}>CSV Template</button>
+          </div>
+        </div>
+        {importMessage && <p className="settings-feedback success-message" role="status">{importMessage}</p>}
+        {importError && <p className="settings-feedback error-message" role="alert">{importError}</p>}
+        <div className="table-wrap">
+          {loading ? <p className="empty-table">Loading training records...</p>
+            : error && !trainings.length ? <p className="empty-table">{error}</p>
+              : trainings.length ? <table>
+              <thead><tr><th>Training Name</th><th>Code</th><th>Description</th><th>Repeat (Years)</th><th>Status</th><th>Actions</th></tr></thead>
+                <tbody>{trainings.map((training) => <tr key={training.id}>
+                  <td>{training.name}</td>
+                  <td>{training.code || '-'}</td>
+                <td>{training.description || '-'}</td>
+                  <td>{training.repeatAfterYears ?? '-'}</td>
+                  <td><span className={`status-pill ${training.active ? 'success' : ''}`}>{training.active ? 'Active' : 'Inactive'}</span></td>
+                  <td><div className="unit-row-actions">
+                    <button type="button" className="action-secondary" onClick={() => editTraining(training)}>Edit</button>
+                    <button type="button" className="delete-action" onClick={() => setDeleteTarget(training)}>Delete</button>
+                  </div></td>
+                </tr>)}</tbody>
+              </table>
+                : <p className="empty-table">No training records found. Add the first training using the form.</p>}
+        </div>
+      </div>
+      {deleteTarget && <ConfirmDialog
+        message={`Delete ${deleteTarget.name}? It cannot be deleted while programs use it.`}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={removeTraining}
+      />}
+      {editingTraining && <div className="employee-modal-backdrop" role="presentation">{trainingForm}</div>}
+      {importPreview && <div className="employee-modal-backdrop" role="presentation">
+        <form
+          className="employee-modal master-data-modal training-import-preview"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="training-import-preview-title"
+          onSubmit={confirmImport}
+        >
+          <div className="panel-title">
+            <span className="panel-label" id="training-import-preview-title">Review Training Master Import</span>
+            <button type="button" className="close-detail" aria-label="Close import preview" disabled={importing} onClick={() => setImportPreview(null)}>×</button>
+          </div>
+          <p>File: {importPreview.filename}. Review existing and new records before saving.</p>
+          <div className="training-import-summary">
+            <span>{importPreviewCounts.new} new</span>
+            <span>{importPreviewCounts.existing} already exist / duplicate</span>
+            <span>{importPreviewCounts.invalid} invalid</span>
+          </div>
+          <div className="training-import-table-wrap">
+            {importPreview.rows.length ? <table>
+              <thead><tr><th>Code</th><th>Training Name</th><th>Import Status</th><th>Details</th></tr></thead>
+              <tbody>{importPreview.rows.map((row) => (
+                <tr key={`${row.record}-${row.code}`}>
+                  <td>{row.code || '-'}</td>
+                  <td>{row.name || '-'}</td>
+                  <td><span className={`training-import-status ${row.status}`}>{row.status === 'new' ? 'New' : row.status === 'existing' ? 'Already exists' : 'Invalid'}</span></td>
+                  <td>{row.reason || 'Will be imported after confirmation.'}</td>
+                </tr>
+              ))}</tbody>
+            </table> : <p className="empty-table">This CSV has no training records to import.</p>}
+          </div>
+          <div className="unit-form-actions training-import-actions">
+            <button type="button" className="action-secondary" disabled={importing} onClick={() => setImportPreview(null)}>Cancel</button>
+            {importPreviewCounts.new
+              ? <button type="submit" className="primary-btn" autoFocus disabled={importing}>{importing ? 'Saving...' : `OK - Import ${importPreviewCounts.new} New`}</button>
+              : <button type="button" className="primary-btn" autoFocus onClick={() => setImportPreview(null)}>OK</button>}
+          </div>
+        </form>
+      </div>}
+    </div>
   )
 }
 

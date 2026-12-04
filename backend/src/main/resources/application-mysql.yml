@@ -9,7 +9,3 @@ spring:
   sql:
     init:
       mode: never
-
-nalanda:
-  database:
-    schema-directory: classpath:db/

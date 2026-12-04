@@ -1,3 +1,4 @@
+
 package com.nalanda.api.entity;
 
 import java.io.Serializable;
@@ -37,9 +38,18 @@ public class RolePermissionEntity {
 
         @Override
         public boolean equals(Object other) {
-            if (this == other) return true;
-            if (!(other instanceof Id id)) return false;
-            return Objects.equals(roleId, id.roleId) && Objects.equals(permissionCode, id.permissionCode);
+            if (this == other) {
+                return true;
+            }
+
+            if (!(other instanceof Id)) {
+                return false;
+            }
+
+            Id id = (Id) other;
+
+            return Objects.equals(roleId, id.roleId)
+                    && Objects.equals(permissionCode, id.permissionCode);
         }
 
         @Override

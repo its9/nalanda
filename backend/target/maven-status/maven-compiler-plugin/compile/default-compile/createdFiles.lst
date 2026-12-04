@@ -1,6 +1,8 @@
+com/nalanda/api/dashboard/DashboardService$UnitEmployeeCount.class
 com/nalanda/api/feature/nominations/NominationResponse.class
 com/nalanda/api/feature/users/UserActionResponse.class
 com/nalanda/api/feature/reports/ReportResponse.class
+com/nalanda/api/feature/trainingmaster/TrainingMasterRequest.class
 com/nalanda/api/auth/AuthController$LoginResponse.class
 com/nalanda/api/feature/permissions/RolePermissionsController.class
 com/nalanda/api/feature/programs/ProgramRelatedResponse.class
@@ -42,8 +44,10 @@ com/nalanda/api/feature/notifications/NotificationRequest.class
 com/nalanda/api/feature/roles/RolesController.class
 com/nalanda/api/config/WebConfig.class
 com/nalanda/api/feature/documents/DocumentResponse.class
+com/nalanda/api/feature/trainingmaster/TrainingMasterListResponse.class
 com/nalanda/api/feature/nominations/NominationRequest.class
 com/nalanda/api/feature/backup/BackupSettingsRequest.class
+com/nalanda/api/feature/trainingmaster/TrainingMasterResponse.class
 com/nalanda/api/feature/roles/RoleRequest.class
 com/nalanda/api/feature/faculty/FacultyRelatedResponse.class
 com/nalanda/api/auth/AuthService$MessageResponse.class
@@ -101,6 +105,7 @@ com/nalanda/api/feature/halls/HallsRepository.class
 com/nalanda/api/feature/audit/AuditController.class
 com/nalanda/api/feature/backup/BackupResponse.class
 com/nalanda/api/feature/halls/HallRequest.class
+com/nalanda/api/feature/trainingmaster/TrainingMasterController.class
 com/nalanda/api/feature/audit/AuditListResponse.class
 com/nalanda/api/feature/wings/WingResponse.class
 com/nalanda/api/feature/excel/ExcelImportResponse.class
@@ -121,9 +126,11 @@ com/nalanda/api/feature/calendar/CalendarEvent.class
 com/nalanda/api/feature/programs/ProgramRequest.class
 com/nalanda/api/feature/programs/ProgramCalculationResponse.class
 com/nalanda/api/feature/employees/EmployeesRepository.class
+com/nalanda/api/entity/TrainingMasterEntity.class
 com/nalanda/api/feature/feedback/FeedbackRequest.class
 com/nalanda/api/feature/employees/EmployeeListResponse.class
 com/nalanda/api/feature/documents/DocumentUpload.class
+com/nalanda/api/feature/trainingmaster/TrainingMasterService.class
 com/nalanda/api/feature/audit/AuditService.class
 com/nalanda/api/feature/halls/HallBookingRequest.class
 com/nalanda/api/platform/PlatformRouteController.class

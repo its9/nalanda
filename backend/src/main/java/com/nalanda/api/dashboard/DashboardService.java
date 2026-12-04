@@ -53,8 +53,7 @@ public class DashboardService {
     }
 
     public DashboardController.ChartData employees() {
-        List<String> labels = jdbc.query("SELECT unit_name FROM units ORDER BY id", (result, row) -> result.getString(1));
-        List<Number> values = jdbc.query("""
+        List<UnitEmployeeCount> unitCounts = jdbc.query("""
                 SELECT u.unit_name, COUNT(e.employee_number)
                 FROM units u
                 LEFT JOIN sbu s ON s.unit_id = u.id
@@ -62,7 +61,9 @@ public class DashboardService {
                 GROUP BY u.id, u.unit_name
                 ORDER BY u.id
                 """,
-                (result, row) -> result.getInt(2));
+                (result, row) -> new UnitEmployeeCount(result.getString(1), result.getLong(2)));
+        List<String> labels = unitCounts.stream().map(UnitEmployeeCount::unitName).toList();
+        List<Number> values = unitCounts.stream().<Number>map(UnitEmployeeCount::employeeCount).toList();
         return chart(labels, values);
     }
 
@@ -110,4 +111,6 @@ public class DashboardService {
     private int count(String sql) { return number(sql).intValue(); }
     private Number number(String sql) { return jdbc.queryForObject(sql, Number.class); }
     private DashboardController.ChartData chart(List<String> labels, List<Number> values) { return new DashboardController.ChartData(labels, values); }
+
+    record UnitEmployeeCount(String unitName, long employeeCount) {}
 }

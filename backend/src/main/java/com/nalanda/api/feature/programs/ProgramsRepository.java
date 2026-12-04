@@ -57,9 +57,10 @@ public class ProgramsRepository {
         LocalDate endDate = scheduleDate(request.startDate(), request.endDate(), request.status(), false);
         int programDays = resolveProgramDays(startDate, endDate, request.programDays());
         Long id = jdbc.insertAndReturnId(
-                "INSERT INTO programs (batch_number, program_code, program_name, description, program_type_id, start_date, end_date, num_days, total_hours, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO programs (batch_number, program_code, program_name, description, program_type_id, start_date, end_date, num_days, total_hours, status, training_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 request.batchNumber(), request.code(), request.name(), request.coordinator(), programTypeId,
-                startDate, endDate, programDays, programDays * request.hoursPerDay(), request.status());
+                startDate, endDate, programDays, programDays * request.hoursPerDay(), request.status(),
+                request.trainingId());
         syncHall(id, request.hall(), startDate, endDate);
         saveEligibleDesignations(id, request.eligibleDesignations());
         return findById(id).orElseThrow();
@@ -72,11 +73,11 @@ public class ProgramsRepository {
         LocalDate startDate = scheduleDate(request.startDate(), request.endDate(), request.status(), true);
         LocalDate endDate = scheduleDate(request.startDate(), request.endDate(), request.status(), false);
         int programDays = resolveProgramDays(startDate, endDate, request.programDays());
-        jdbc.update("UPDATE programs SET batch_number = ?, program_code = ?, program_name = ?, description = ?, program_type_id = ?, start_date = ?, end_date = ?, num_days = ?, total_hours = ?, status = ? WHERE id = ?",
+        jdbc.update("UPDATE programs SET batch_number = ?, program_code = ?, program_name = ?, description = ?, program_type_id = ?, start_date = ?, end_date = ?, num_days = ?, total_hours = ?, status = ?, training_id = ? WHERE id = ?",
             request.batchNumber(), request.code(), request.name(), request.coordinator(), programTypeId,
                 startDate,
                 endDate,
-                programDays, programDays * request.hoursPerDay(), request.status(), id);
+                programDays, programDays * request.hoursPerDay(), request.status(), request.trainingId(), id);
         syncHall(id, request.hall(), startDate, endDate);
         saveEligibleDesignations(id, request.eligibleDesignations());
         return findById(id).orElseThrow();
@@ -100,7 +101,7 @@ public class ProgramsRepository {
 
     private String selectSql() {
         return """
-                SELECT p.id, p.batch_number, p.program_code, p.program_name, p.description,
+                SELECT p.id, p.batch_number, p.program_code, p.program_name, p.description, p.training_id,
                        pt.type_name AS program_type,
                        CASE WHEN p.status = 'CANCELLED' THEN 'CANCELLED'
                             WHEN p.status = 'PLANNED' THEN 'PLANNED'
@@ -128,6 +129,7 @@ public class ProgramsRepository {
         LocalDate startDate = startSqlDate == null ? null : startSqlDate.toLocalDate();
         LocalDate endDate = endSqlDate == null ? null : endSqlDate.toLocalDate();
         String storedDesignations = result.getString("eligible_designations");
+        String trainingId = result.getString("training_id");
         List<String> eligibleDesignations = storedDesignations == null || storedDesignations.isBlank()
                 ? List.of()
                 : List.of(storedDesignations.split(","));
@@ -135,7 +137,7 @@ public class ProgramsRepository {
             null, result.getString("hall_name"), result.getString("program_type"), result.getString("effective_status"),
             startDate == null ? null : startDate.getYear(), startDate == null ? null : startDate.getMonthValue(), programDays,
             programDays == 0 ? 0 : (int) Math.round(totalHours / programDays),
-            startDate, endDate, eligibleDesignations);
+            startDate, endDate, eligibleDesignations, trainingId == null ? null : Long.valueOf(trainingId));
     }
 
     private void saveEligibleDesignations(Long programId, List<String> requestedDesignations) {

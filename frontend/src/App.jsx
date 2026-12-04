@@ -1,7 +1,7 @@
 // Application shell: coordinates shared data, page navigation, and feature views.
 import { useEffect, useState } from 'react'
 import './App.css'
-import { getDashboardData, getServerTime, getSettings } from './api/dashboardApi'
+import { getAttendance, getDashboardData, getServerTime, getSettings } from './api/dashboardApi'
 import EmployeeManagement from './components/EmployeeManagement'
 import AttendanceManagement from './components/AttendanceManagement'
 import DocumentManagement from './components/DocumentManagement'
@@ -26,6 +26,8 @@ function MainApp() {
     }
   })
   const [dashboard, setDashboard] = useState(null)
+  const [distributionProgramId, setDistributionProgramId] = useState('')
+  const [distributionAttendance, setDistributionAttendance] = useState({ programId: '', items: [], error: '' })
   const [apiState, setApiState] = useState('loading')
   const [searchQuery, setSearchQuery] = useState('')
   const [programStatusFilter, setProgramStatusFilter] = useState('')
@@ -97,6 +99,21 @@ function MainApp() {
   }, [])
 
   useEffect(() => {
+    if (!distributionProgramId) return undefined
+
+    let active = true
+    getAttendance({ programId: distributionProgramId })
+      .then((data) => {
+        if (active) setDistributionAttendance({ programId: distributionProgramId, items: data.items || [], error: '' })
+      })
+      .catch((error) => {
+        if (active) setDistributionAttendance({ programId: distributionProgramId, items: [], error: error.message })
+      })
+
+    return () => { active = false }
+  }, [distributionProgramId])
+
+  useEffect(() => {
     const loadBranding = () => getSettings('general')
       .then(({ values = {} }) => setBranding((current) => ({ ...current, ...values })))
       .catch(() => {})
@@ -127,7 +144,7 @@ function MainApp() {
   }
   const liveStats = [
     { label: 'Total Programs', value: summary?.totalPrograms ?? '-', change: summary ? 'Database' : 'No data', tone: 'blue' },
-    { label: 'Attendance', value: summary ? `${summary.averageAttendance}%` : '-', change: summary ? 'Database' : 'No data', tone: 'green' },
+    { label: 'Attendance', value: summary ? `${Number(summary.averageAttendance).toFixed(1)}%` : '-', change: summary ? 'Database' : 'No data', tone: 'green' },
     { label: 'Nominations', value: summary?.totalNominations ?? '-', change: summary ? 'Database' : 'No data', tone: 'purple' },
     { label: 'Employees', value: summary?.totalEmployees ?? '-', change: summary ? 'Database' : 'No data', tone: 'orange' },
   ]
@@ -146,10 +163,21 @@ function MainApp() {
         meta: `${program.status} | ${program.unit}`,
       }))
     : []
-  const employeeDistribution = (dashboard?.employees?.labels || []).map((unit, index) => ({
-    unit,
-    total: Number(dashboard?.employees?.values?.[index] || 0),
-  }))
+  const attendeesByUnit = new Map()
+  if (distributionProgramId) {
+    distributionAttendance.items.forEach((record) => {
+      if (String(record.status).toUpperCase() !== 'PRESENT' || !record.wing) return
+      if (!attendeesByUnit.has(record.wing)) attendeesByUnit.set(record.wing, new Set())
+      attendeesByUnit.get(record.wing).add(record.employeeId)
+    })
+  }
+  const employeeDistribution = (dashboard?.employees?.labels || []).map((unit, index) => {
+    if (!distributionProgramId) {
+      return { unit, total: Number(dashboard?.employees?.values?.[index] || 0) }
+    }
+
+    return { unit, total: attendeesByUnit.get(unit)?.size || 0 }
+  })
   const maximumUnitEmployees = Math.max(0, ...employeeDistribution.map(({ total }) => total))
 
   return (
@@ -289,19 +317,34 @@ function MainApp() {
 
           <div className="panel distribution-panel">
             <div className="panel-title">
-              <span className="panel-label">Employee Distribution by Unit</span>
+              <span className="panel-label">{distributionProgramId ? 'Program Attendance by Unit' : 'Employee Distribution by Unit'}</span>
+              <select
+                className="distribution-program-select"
+                aria-label="Filter employee distribution by program"
+                value={distributionProgramId}
+                onChange={(event) => setDistributionProgramId(event.target.value)}
+              >
+                <option value="">All Employees</option>
+                {(dashboard?.programs || []).map((program) => (
+                  <option key={program.id} value={program.id}>{program.name}</option>
+                ))}
+              </select>
             </div>
-            <div className="bar-chart">
-              {employeeDistribution.length ? employeeDistribution.map(({ unit, total }, index) => (
-                <div key={`${unit}-${index}`} className="bar-group" title={`${unit}: ${total} employees`}>
-                  <span
-                    className={`bar ${['blue', 'green', 'gold', 'purple', 'red', 'gray'][index % 6]}`}
-                    style={{ height: `${maximumUnitEmployees ? (total / maximumUnitEmployees) * 100 : 0}%` }}
-                  />
-                  <label>{unit}<strong>{total}</strong></label>
-                </div>
-              )) : <div className="empty-chart">No unit distribution data available.</div>}
-            </div>
+            {distributionProgramId && distributionAttendance.programId !== distributionProgramId
+              ? <div className="empty-chart">Loading attendance data...</div>
+              : distributionAttendance.error && distributionAttendance.programId === distributionProgramId
+                ? <div className="empty-chart">{distributionAttendance.error}</div>
+                : <div className="bar-chart">
+                  {employeeDistribution.length ? employeeDistribution.map(({ unit, total }, index) => (
+                    <div key={`${unit}-${index}`} className="bar-group" title={`${unit}: ${total} ${distributionProgramId ? 'employees attended' : 'employees'}`}>
+                      <span
+                        className={`bar ${['blue', 'green', 'gold', 'purple', 'red', 'gray'][index % 6]}`}
+                        style={{ height: `${maximumUnitEmployees ? (total / maximumUnitEmployees) * 100 : 0}%` }}
+                      />
+                      <label>{unit}<strong>{total}</strong></label>
+                    </div>
+                  )) : <div className="empty-chart">No unit distribution data available.</div>}
+                </div>}
           </div>
         </section>
 

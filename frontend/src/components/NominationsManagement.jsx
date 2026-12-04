@@ -57,13 +57,17 @@ function NominationsManagement({ data, error }) {
   const eligibilityLoading = !!program && !currentEligibility
   const selectedProgram = programs.find((item) => String(item.id) === program)
   const programPickerSearchTerm = programPickerSearch.trim().toLowerCase()
-  const programPickerMatches = useMemo(() => programPickerSearchTerm
-    ? programs.filter((item) => [
+  const programPickerMatches = useMemo(() => {
+    const matches = programPickerSearchTerm
+      ? programs.filter((item) => [
       item.name,
       item.code,
       item.batchNumber,
-    ].some((value) => String(value || '').toLowerCase().includes(programPickerSearchTerm)))
-    : [], [programs, programPickerSearchTerm])
+      `${item.name || ''} (${item.code || ''})`,
+      ].some((value) => String(value || '').toLowerCase().includes(programPickerSearchTerm)))
+      : programs
+    return matches.slice(0, 5)
+  }, [programs, programPickerSearchTerm])
   const programsById = useMemo(() => new Map(programs.map((item) => [String(item.id), item])), [programs])
   const employeesById = useMemo(() => new Map(employees.map((employee) => [
     String(employee.employeeId || employee.employeeNumber),
@@ -244,6 +248,13 @@ function NominationsManagement({ data, error }) {
     setEligibilityRefresh((current) => current + 1)
     setShowAdd(true)
   }
+  function clearProgramSelection() {
+    setProgram('')
+    setEligibilityFilter('ALL')
+    setEligibilityRefresh((current) => current + 1)
+    setSelected(null)
+    setEligibilityCollapsed(false)
+  }
   function selectProgram(programId) {
     setProgram(String(programId))
     setEligibilityFilter('ALL')
@@ -373,38 +384,58 @@ function NominationsManagement({ data, error }) {
     <div className="nomination-filters panel">
       <label>
         Program
-        <div className="nomination-search-wrap">
-          <input
-            aria-label="Search programs"
-            aria-controls="nomination-program-picker-suggestions"
+        <div
+          className="nomination-program-picker"
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setProgramPickerOpen(false)
+          }}
+        >
+          <button
+            type="button"
+            className="nomination-program-trigger"
+            aria-haspopup="listbox"
             aria-expanded={programPickerOpen}
-            autoComplete="off"
-            placeholder="Search programs..."
-            value={programPickerOpen
-              ? programPickerSearch
-              : selectedProgram ? `${selectedProgram.name} (${selectedProgram.code})` : ''}
-            onFocus={() => {
+            onClick={() => {
+              const opening = !programPickerOpen
               setProgramPickerSearch('')
-              setProgramPickerOpen(true)
+              setProgramPickerOpen(opening)
             }}
-            onBlur={() => setProgramPickerOpen(false)}
-            onChange={(event) => setProgramPickerSearch(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') setProgramPickerOpen(false)
-            }}
-          />
-          {programPickerOpen && <div id="nomination-program-picker-suggestions" className="nomination-program-suggestions" role="listbox" aria-label="Programs">
-            <button type="button" role="option" aria-selected={!program} onMouseDown={(event) => event.preventDefault()} onClick={() => selectProgram('')}>
-              <strong>All Programs</strong>
-            </button>
-            {programPickerMatches.slice(0, 10).map((item) => (
-              <button type="button" role="option" aria-selected={program === String(item.id)} key={item.id} onMouseDown={(event) => event.preventDefault()} onClick={() => selectProgram(item.id)}>
-                <strong>{item.name}</strong>
-                <span>{item.code}{item.status ? ` · ${item.status}` : ''}</span>
+          >
+            <span>{selectedProgram ? `${selectedProgram.name} (${selectedProgram.code})` : 'All Programs'}</span>
+            <span aria-hidden="true">▾</span>
+          </button>
+          {programPickerOpen && <div className="nomination-program-dropdown">
+            <input
+              aria-label="Search programs"
+              aria-controls="nomination-program-picker-suggestions"
+              aria-expanded="true"
+              role="combobox"
+              aria-autocomplete="list"
+              autoComplete="off"
+              autoFocus
+              placeholder="Search programs..."
+              value={programPickerSearch}
+              onChange={(event) => {
+                if (program) clearProgramSelection()
+                setProgramPickerSearch(event.target.value)
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') setProgramPickerOpen(false)
+              }}
+            />
+            <div id="nomination-program-picker-suggestions" className="nomination-program-suggestions" role="listbox" aria-label="Programs">
+              <button type="button" role="option" aria-selected={!program} onMouseDown={(event) => event.preventDefault()} onClick={() => selectProgram('')}>
+                <strong>All Programs</strong>
               </button>
-            ))}
-            {!programPickerSearchTerm && <p>Type a program name or code to search.</p>}
-            {!!programPickerSearchTerm && !programPickerMatches.length && <p>No programs found.</p>}
+              {programPickerMatches.map((item) => (
+                <button type="button" role="option" aria-selected={program === String(item.id)} key={item.id} onMouseDown={(event) => event.preventDefault()} onClick={() => selectProgram(item.id)}>
+                  <strong>{item.name}</strong>
+                  <span>{item.code}{item.status ? ` · ${item.status}` : ''}</span>
+                </button>
+              ))}
+              {!programPickerSearchTerm && <p>Showing up to 5 programs. Type to filter suggestions.</p>}
+              {!!programPickerSearchTerm && !programPickerMatches.length && <p>No programs found.</p>}
+            </div>
           </div>}
         </div>
       </label>

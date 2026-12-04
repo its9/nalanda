@@ -136,8 +136,18 @@ public class AttendanceService {
     public AttendanceListResponse nominatedProgram(Long programId, LocalDate date) {
         LocalDate attendanceDate = date == null ? LocalDate.now() : date;
         List<AttendanceResponse> items = jdbc.query("""
-                SELECT a.id, n.program_id, e.employee_number, ?, COALESCE(a.status, 'ABSENT'), a.remarks,
-                       p.program_name, e.employee_number, e.employee_name, u.unit_name, NULL, NULL
+                SELECT a.id AS attendance_id,
+                       n.program_id AS program_id,
+                       e.employee_number AS employee_id,
+                       CAST(? AS DATE) AS attendance_date,
+                       COALESCE(a.status, 'ABSENT') AS attendance_status,
+                       a.remarks AS remarks,
+                       p.program_name AS program_name,
+                       e.employee_number AS employee_number,
+                       e.employee_name AS employee_name,
+                       u.unit_name AS wing,
+                       NULL AS hall,
+                       NULL AS gender
                 FROM nominations n
                 JOIN employees e ON e.employee_number = n.employee_id
                 JOIN programs p ON p.id = n.program_id

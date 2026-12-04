@@ -20,17 +20,20 @@ class DashboardServiceTest {
     @Test
     void countsEmployeesByUnitThroughTheirSbu() {
         JpaNativeQuery jdbc = mock(JpaNativeQuery.class);
-        when(jdbc.<String>query(eq("SELECT unit_name FROM units ORDER BY id"),
-                ArgumentMatchers.<NativeRowMapper<String>>any()))
-                .thenReturn(List.of("Bengaluru", "Chennai"));
-        when(jdbc.<Number>query(contains("LEFT JOIN sbu s ON s.unit_id = u.id"),
-                ArgumentMatchers.<NativeRowMapper<Number>>any()))
-                .thenReturn(List.of(3, 5));
+        when(jdbc.<DashboardService.UnitEmployeeCount>query(
+                contains("LEFT JOIN sbu s ON s.unit_id = u.id"),
+                ArgumentMatchers.<NativeRowMapper<DashboardService.UnitEmployeeCount>>any()))
+                .thenReturn(List.of(
+                        new DashboardService.UnitEmployeeCount("Bengaluru", 3),
+                        new DashboardService.UnitEmployeeCount("Chennai", 5),
+                        new DashboardService.UnitEmployeeCount("Mysuru", 0)));
 
         DashboardController.ChartData result = new DashboardService(jdbc).employees();
 
-        assertEquals(List.of("Bengaluru", "Chennai"), result.labels());
-        assertEquals(List.of(3, 5), result.values());
+        assertEquals(List.of("Bengaluru", "Chennai", "Mysuru"), result.labels());
+        assertEquals(List.of(3L, 5L, 0L), result.values());
+        verify(jdbc).query(contains("LEFT JOIN employees e ON e.sbu_id = s.id"),
+                ArgumentMatchers.<NativeRowMapper<DashboardService.UnitEmployeeCount>>any());
     }
 
     @Test

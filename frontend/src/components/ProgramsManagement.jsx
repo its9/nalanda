@@ -1,10 +1,10 @@
 // React UI for programs management; owns the view interactions and calls shared API helpers as needed.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { exportPrograms, getResource, importPrograms } from '../api/dashboardApi'
+import { getResource, getTrainingMaster, importPrograms } from '../api/dashboardApi'
 import ConfirmDialog from './ConfirmDialog'
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080/api'
-const emptyForm = { batchNumber: '', code: '', name: '', coordinator: '', unit: '', hall: '', type: '', status: 'PLANNED', startDate: '', endDate: '', programDays: '', hoursPerDay: 8, eligibleDesignations: [] }
+const emptyForm = { batchNumber: '', code: '', name: '', coordinator: '', unit: '', hall: '', type: '', status: 'PLANNED', startDate: '', endDate: '', programDays: '', hoursPerDay: 8, eligibleDesignations: [], trainingId: '' }
 
 function countProgramDays(startDate, endDate) {
   if (!startDate || !endDate) return 0
@@ -18,8 +18,36 @@ function countProgramDays(startDate, endDate) {
   return days
 }
 
+function exportFilteredPrograms(programs) {
+  const headers = ['batchNumber', 'code', 'name', 'coordinator', 'unit', 'hall', 'type', 'status', 'startDate', 'endDate', 'hoursPerDay']
+  const rows = programs.map((program) => [
+    program.batchNumber,
+    program.code,
+    program.name,
+    program.coordinator,
+    program.unit,
+    program.hall,
+    program.type,
+    program.status,
+    program.startDate,
+    program.endDate,
+    Number(program.hoursPerDay) >= 1 ? program.hoursPerDay : 8,
+  ])
+  const escapeCsv = (value) => {
+    const text = value == null ? '' : String(value)
+    return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
+  }
+  const content = [headers, ...rows].map((row) => row.map(escapeCsv).join(',')).join('\r\n')
+  const url = URL.createObjectURL(new Blob([content], { type: 'text/csv;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'programs.csv'
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
 async function saveProgram(method, id, form) {
-  const response = await fetch(`${API_BASE_URL}/programs${id ? `/${id}` : ''}`, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, programDays: form.programDays === '' ? null : Number(form.programDays), hoursPerDay: Number(form.hoursPerDay) }) })
+  const response = await fetch(`${API_BASE_URL}/programs${id ? `/${id}` : ''}`, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, trainingId: form.trainingId === '' ? null : Number(form.trainingId), programDays: form.programDays === '' ? null : Number(form.programDays), hoursPerDay: Number(form.hoursPerDay) }) })
   const body = await response.text()
   let data = {}
   try { data = body ? JSON.parse(body) : {} } catch { /* The server may return plain text for an error. */ }
@@ -33,6 +61,9 @@ function ProgramsManagement({ onApiState, initialStatus = '' }) {
   const [programTypes, setProgramTypes] = useState([])
   const [programTypesLoading, setProgramTypesLoading] = useState(true)
   const [programTypesError, setProgramTypesError] = useState('')
+  const [trainingMaster, setTrainingMaster] = useState([])
+  const [trainingMasterLoading, setTrainingMasterLoading] = useState(true)
+  const [trainingMasterError, setTrainingMasterError] = useState('')
   const [designations, setDesignations] = useState([])
   const [designationOptionsLoading, setDesignationOptionsLoading] = useState(true)
   const [designationOptionsError, setDesignationOptionsError] = useState('')
@@ -69,6 +100,10 @@ function ProgramsManagement({ onApiState, initialStatus = '' }) {
       .then((types) => setProgramTypes(Array.isArray(types) ? types : []))
       .catch((requestError) => setProgramTypesError(requestError.message))
       .finally(() => setProgramTypesLoading(false))
+    getTrainingMaster()
+      .then((response) => setTrainingMaster(response.items || []))
+      .catch((requestError) => setTrainingMasterError(requestError.message))
+      .finally(() => setTrainingMasterLoading(false))
     getResource('/employees').then((response) => {
       const options = [...new Set((response.items || [])
         .map((employee) => String(employee.designation || '').trim().toUpperCase())
@@ -132,8 +167,8 @@ function ProgramsManagement({ onApiState, initialStatus = '' }) {
   async function handleExport() {
     setImportMessage('')
     try {
-      await exportPrograms()
-      setImportMessage('Programs exported successfully.')
+      exportFilteredPrograms(visiblePrograms)
+      setImportMessage(`${visiblePrograms.length} filtered programs exported successfully.`)
     } catch (requestError) {
       setImportMessage(requestError.message)
     }
@@ -191,12 +226,12 @@ function ProgramsManagement({ onApiState, initialStatus = '' }) {
       </div>
       <aside className="panel program-detail-panel"><div className="panel-title"><span className="panel-label">▣ &nbsp; Program Details</span><button type="button" className="close-detail" onClick={() => setSelected(null)}>×</button></div>{selected ? <><div className="program-detail-hero">{selected.name}</div><dl className="detail-fields"><dt>Program ID</dt><dd>{selected.code}</dd><dt>Program Name</dt><dd>{selected.name}</dd><dt>Program Type</dt><dd>{selected.type}</dd><dt>Hall</dt><dd>{selected.hall || '-'}</dd><dt>Status</dt><dd><span className={statusClass(selected.status)}>{selected.status}</span></dd><dt>Start Date</dt><dd>{selected.startDate || '-'}</dd><dt>End Date</dt><dd>{selected.endDate || '-'}</dd><dt>Duration</dt><dd>{selected.programDays || '-'} Days</dd><dt>Hours / Day</dt><dd>{selected.hoursPerDay || '-'}</dd><dt>Eligible Designations</dt><dd>{selected.eligibleDesignations?.length ? selected.eligibleDesignations.join(', ') : 'All levels'}</dd></dl><div className="program-detail-actions"><button type="button" onClick={openEdit}>✎ Edit</button><button type="button" className="delete-action" onClick={deleteProgram}>Delete</button></div></> : <p className="empty-table">Select a program to view details.</p>}</aside>
     </div>
-    {showForm && <ProgramForm form={form} setForm={setForm} halls={halls} programs={programs} programTypes={programTypes} programTypesLoading={programTypesLoading} programTypesError={programTypesError} designations={designations} designationOptionsLoading={designationOptionsLoading} designationOptionsError={designationOptionsError} editing={editing} error={error} onClose={() => setShowForm(false)} onSubmit={submit} />}
+    {showForm && <ProgramForm form={form} setForm={setForm} halls={halls} programs={programs} programTypes={programTypes} programTypesLoading={programTypesLoading} programTypesError={programTypesError} trainingMaster={trainingMaster} trainingMasterLoading={trainingMasterLoading} trainingMasterError={trainingMasterError} designations={designations} designationOptionsLoading={designationOptionsLoading} designationOptionsError={designationOptionsError} editing={editing} error={error} onClose={() => setShowForm(false)} onSubmit={submit} />}
     {confirmDelete && <ConfirmDialog message={`Delete program "${selected.name}"?`} onCancel={() => setConfirmDelete(false)} onConfirm={confirmProgramDelete} />}
   </section>
 }
 
-function ProgramForm({ form, setForm, halls, programs, programTypes, programTypesLoading, programTypesError, designations, designationOptionsLoading, designationOptionsError, editing, error, onClose, onSubmit }) {
+function ProgramForm({ form, setForm, halls, programs, programTypes, programTypesLoading, programTypesError, trainingMaster, trainingMasterLoading, trainingMasterError, designations, designationOptionsLoading, designationOptionsError, editing, error, onClose, onSubmit }) {
   const fields = [['name', 'Program Name'], ['code', 'Program Code'], ['batchNumber', 'Batch Number']]
   const scheduled = !['PLANNED', 'CANCELLED'].includes(form.status)
   const [programDaysEdited, setProgramDaysEdited] = useState(() => (
@@ -207,6 +242,8 @@ function ProgramForm({ form, setForm, halls, programs, programTypes, programType
   const selectedHall = halls.find((hall) => hall.name === form.hall)
   const designationOptions = [...new Set([...designations, ...(form.eligibleDesignations || [])])]
     .sort((left, right) => left.localeCompare(right))
+  const trainingOptions = trainingMaster.filter((training) => training.active
+    || String(training.id) === String(form.trainingId))
   const dateAwareStatus = (hall) => {
     if (!hall || !scheduled) return ''
     if (!form.startDate || !form.endDate) return 'SELECT DATES'
@@ -231,6 +268,16 @@ function ProgramForm({ form, setForm, halls, programs, programTypes, programType
           <span className="panel-label">{editing ? 'Edit Program' : 'Add Program'}</span>
           <button type="button" className="close-detail" onClick={onClose}>×</button>
         </div>
+        <label>
+          <span>Training Name <span className="required-mark" aria-hidden="true">*</span></span>
+          <select required value={form.trainingId || ''} onChange={(event) => setForm({ ...form, trainingId: event.target.value })}>
+            <option value="">Select Training</option>
+            {trainingOptions.map((training) => <option key={training.id} value={training.id}>{training.name} ({training.code})</option>)}
+          </select>
+          {trainingMasterLoading && <small>Loading training master...</small>}
+          {trainingMasterError && <small className="form-error">Unable to load training master: {trainingMasterError}</small>}
+          {!trainingMasterLoading && !trainingMasterError && trainingOptions.length === 0 && <small className="form-error">No active trainings are available. Add one in Training Master settings first.</small>}
+        </label>
         {fields.map(([key, label]) => (
           <label key={key}>
             <span>{label} <span className="required-mark" aria-hidden="true">*</span></span>
@@ -322,7 +369,7 @@ function ProgramForm({ form, setForm, halls, programs, programTypes, programType
           </label>
         </div>
         {error && <p className="form-error">{error}</p>}
-        <button type="submit" className="action-primary" disabled={programTypesLoading || Boolean(programTypesError) || programTypes.length === 0}>{editing ? 'Update Program' : 'Save Program'}</button>
+        <button type="submit" className="action-primary" disabled={programTypesLoading || Boolean(programTypesError) || programTypes.length === 0 || trainingMasterLoading || Boolean(trainingMasterError) || trainingOptions.length === 0}>{editing ? 'Update Program' : 'Save Program'}</button>
       </form>
     </div>
   )

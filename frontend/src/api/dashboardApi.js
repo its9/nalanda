@@ -49,6 +49,64 @@ export function getEmployeeOptions() {
   return request('/employees/options')
 }
 
+async function unitRequest(path, method = 'GET', unit) {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method,
+    headers: unit ? { 'Content-Type': 'application/json' } : undefined,
+    body: unit ? JSON.stringify(unit) : undefined,
+  })
+  const result = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    throw new Error(result.message || `Unit request failed: ${response.status}`)
+  }
+  return result
+}
+
+export function getUnits() {
+  return unitRequest('/units')
+}
+
+export function createUnit(unit) {
+  return unitRequest('/units', 'POST', unit)
+}
+
+export function updateUnit(id, unit) {
+  return unitRequest(`/units/${encodeURIComponent(id)}`, 'PUT', unit)
+}
+
+export function deleteUnit(id) {
+  return unitRequest(`/units/${encodeURIComponent(id)}`, 'DELETE')
+}
+
+async function trainingMasterRequest(path, method = 'GET', training) {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method,
+    headers: training ? { 'Content-Type': 'application/json' } : undefined,
+    body: training ? JSON.stringify(training) : undefined,
+  })
+  const result = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    throw new Error(result.message || `Training master request failed: ${response.status}`)
+  }
+  return result
+}
+
+export function getTrainingMaster() {
+  return trainingMasterRequest('/training-master')
+}
+
+export function createTrainingMaster(training) {
+  return trainingMasterRequest('/training-master', 'POST', training)
+}
+
+export function updateTrainingMaster(id, training) {
+  return trainingMasterRequest(`/training-master/${encodeURIComponent(id)}`, 'PUT', training)
+}
+
+export function deleteTrainingMaster(id) {
+  return trainingMasterRequest(`/training-master/${encodeURIComponent(id)}`, 'DELETE')
+}
+
 export function getEmployeeTrainingHistory(employeeId) {
   return request(`/employees/${encodeURIComponent(employeeId)}/training-history`)
 }

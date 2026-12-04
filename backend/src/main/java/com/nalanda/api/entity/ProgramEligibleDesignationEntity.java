@@ -1,3 +1,4 @@
+
 package com.nalanda.api.entity;
 
 import java.io.Serializable;
@@ -24,7 +25,7 @@ public class ProgramEligibleDesignationEntity {
         @Column(name = "program_id", nullable = false)
         private Long programId;
 
-        @Column(nullable = false, length = 100)
+        @Column(name = "designation", nullable = false, length = 100)
         private String designation;
 
         public Id() {
@@ -37,9 +38,18 @@ public class ProgramEligibleDesignationEntity {
 
         @Override
         public boolean equals(Object other) {
-            if (this == other) return true;
-            if (!(other instanceof Id id)) return false;
-            return Objects.equals(programId, id.programId) && Objects.equals(designation, id.designation);
+            if (this == other) {
+                return true;
+            }
+
+            if (!(other instanceof Id)) {
+                return false;
+            }
+
+            Id id = (Id) other;
+
+            return Objects.equals(programId, id.programId)
+                    && Objects.equals(designation, id.designation);
         }
 
         @Override

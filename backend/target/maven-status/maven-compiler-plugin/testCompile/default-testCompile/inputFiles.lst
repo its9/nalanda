@@ -9,3 +9,6 @@
 /Users/nikhillsg/Desktop/nalanda_backend_api copy/backend/src/test/java/com/nalanda/api/feature/nominations/NominationsServiceTest.java
 /Users/nikhillsg/Desktop/nalanda_backend_api copy/backend/src/test/java/com/nalanda/api/feature/platform/PlatformRouteControllerTest.java
 /Users/nikhillsg/Desktop/nalanda_backend_api copy/backend/src/test/java/com/nalanda/api/feature/programs/ProgramsRepositoryTest.java
+/Users/nikhillsg/Desktop/nalanda_backend_api copy/backend/src/test/java/com/nalanda/api/feature/trainingmaster/TrainingMasterControllerTest.java
+/Users/nikhillsg/Desktop/nalanda_backend_api copy/backend/src/test/java/com/nalanda/api/feature/trainingmaster/TrainingMasterServiceTest.java
+/Users/nikhillsg/Desktop/nalanda_backend_api copy/backend/src/test/java/com/nalanda/api/feature/units/UnitsServiceTest.java
