@@ -61,6 +61,20 @@ const initialCodeFormat = {
 const initialStatuses = ['Planned', 'Ongoing', 'Completed', 'Cancelled', 'Postponed']
 const standardRepeatIntervals = [1, 2, 3, 5, 10]
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080/api'
+const settingsCards = [
+  { title: 'General', icon: '⚙', description: 'Manage general application settings.' },
+  { title: 'Program Settings', icon: '▣', description: 'Configure program categories, types, and defaults.' },
+  { title: 'Units', icon: '◈', description: 'Manage organizational units.' },
+  { title: 'Training Master', icon: '📚', description: 'Manage reusable training courses.' },
+  { title: 'Nomination Settings', icon: '📝', description: 'Configure nomination rules and approvals.' },
+  { title: 'Attendance Settings', icon: '✓', description: 'Configure attendance rules.' },
+  { title: 'Hall Settings', icon: '🏛', description: 'Configure halls and availability.' },
+  { title: 'Approval Workflow', icon: '⇢', description: 'Configure approval steps.' },
+  { title: 'Notifications', icon: '🔔', description: 'Configure email and in-app notifications.' },
+  { title: 'SBU Management', icon: '◈', description: 'Manage strategic business units.', view: 'SBUs' },
+  { title: 'Users & Roles', icon: '👤', description: 'Manage user access and permissions.', view: 'Users & Roles' },
+  { title: 'Backup & Restore', icon: '💾', description: 'Create or restore system backups.', view: 'Backup & Restore' },
+]
 
 function download(path, filename) {
   const link = document.createElement('a')
@@ -133,8 +147,8 @@ function exportTrainingMaster(trainings, filename = 'training-master.csv') {
   window.setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
-function ProgramSettingsPage() {
-  const [activeTab, setActiveTab] = useState('Program Settings')
+function ProgramSettingsPage({ onNavigateToModule }) {
+  const [activeTab, setActiveTab] = useState(null)
   const [categories, setCategories] = useState(initialCategories)
   const [types, setTypes] = useState(initialTypes)
   const [rules, setRules] = useState(initialRules)
@@ -145,6 +159,34 @@ function ProgramSettingsPage() {
   const [saving, setSaving] = useState('')
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  const [masterDataForm, setMasterDataForm] = useState(null)
+  const [masterDataFormError, setMasterDataFormError] = useState('')
+  const [deleteTarget, setDeleteTarget] = useState(null)
+
+  function openSettingsCard(tab) {
+    window.history.pushState(
+      { ...(window.history.state || {}), settingsTab: tab },
+      '',
+      window.location.href,
+    )
+    setActiveTab(tab)
+  }
+
+  function returnToSettingsCards() {
+    if (window.history.state?.settingsTab) {
+      window.history.back()
+      return
+    }
+    setActiveTab(null)
+  }
+
+  useEffect(() => {
+    const handlePopState = (event) => {
+      setActiveTab(typeof event.state?.settingsTab === 'string' ? event.state.settingsTab : null)
+    }
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
 
   useEffect(() => {
     getSettings('program')
@@ -176,54 +218,72 @@ function ProgramSettingsPage() {
 
   const persist = (changes, section) => save(section, { categories, types, rules, defaults, codeFormat, statuses, ...changes })
 
-  const addCategory = () => {
-    const name = window.prompt('Category name')
-    if (!name?.trim()) return
-    const description = window.prompt('Category description') || ''
-    const next = [...categories, { id: Date.now(), name: name.trim(), description, status: 'Active' }]
-    setCategories(next)
-    persist({ categories: next }, 'Category')
+  const openMasterDataForm = (kind, row = null) => {
+    setMasterDataForm({
+      kind,
+      id: row?.id ?? null,
+      name: row ? (kind === 'category' ? row.name : row.type) : '',
+      description: row?.description || '',
+    })
+    setMasterDataFormError('')
   }
 
-  const editCategory = (row) => {
-    const name = window.prompt('Category name', row.name)
-    if (!name?.trim()) return
-    const description = window.prompt('Category description', row.description) || ''
-    const next = categories.map((item) => item.id === row.id ? { ...item, name: name.trim(), description } : item)
-    setCategories(next)
-    persist({ categories: next }, 'Category')
+  const saveMasterDataForm = (event) => {
+    event.preventDefault()
+    const name = masterDataForm.name.trim()
+    if (!name) {
+      setMasterDataFormError('A name is required.')
+      return
+    }
+
+    const isCategory = masterDataForm.kind === 'category'
+    const key = isCategory ? 'name' : 'type'
+    const collection = isCategory ? categories : types
+    const next = masterDataForm.id === null
+      ? [...collection, { id: Date.now(), [key]: name, description: masterDataForm.description.trim(), status: 'Active' }]
+      : collection.map((item) => item.id === masterDataForm.id
+        ? { ...item, [key]: name, description: masterDataForm.description.trim() }
+        : item)
+
+    if (isCategory) {
+      setCategories(next)
+      persist({ categories: next }, 'Category')
+    } else {
+      setTypes(next)
+      persist({ types: next }, 'Program type')
+    }
+    setMasterDataForm(null)
+    setMasterDataFormError('')
   }
+
+  const addCategory = () => openMasterDataForm('category')
+  const editCategory = (row) => openMasterDataForm('category', row)
+  const addType = () => openMasterDataForm('type')
+  const editType = (row) => openMasterDataForm('type', row)
 
   const deleteCategory = (id) => {
-    if (!window.confirm('Delete this category?')) return
-    const next = categories.filter((item) => item.id !== id)
-    setCategories(next)
-    persist({ categories: next }, 'Category')
-  }
-
-  const addType = () => {
-    const type = window.prompt('Program type')
-    if (!type?.trim()) return
-    const description = window.prompt('Program type description') || ''
-    const next = [...types, { id: Date.now(), type: type.trim(), description, status: 'Active' }]
-    setTypes(next)
-    persist({ types: next }, 'Program type')
-  }
-
-  const editType = (row) => {
-    const type = window.prompt('Program type', row.type)
-    if (!type?.trim()) return
-    const description = window.prompt('Program type description', row.description) || ''
-    const next = types.map((item) => item.id === row.id ? { ...item, type: type.trim(), description } : item)
-    setTypes(next)
-    persist({ types: next }, 'Program type')
+    const item = categories.find((category) => category.id === id)
+    if (item) setDeleteTarget({ kind: 'category', id, name: item.name })
   }
 
   const deleteType = (id) => {
-    if (!window.confirm('Delete this program type?')) return
-    const next = types.filter((item) => item.id !== id)
-    setTypes(next)
-    persist({ types: next }, 'Program type')
+    const item = types.find((type) => type.id === id)
+    if (item) setDeleteTarget({ kind: 'type', id, name: item.type })
+  }
+
+  const confirmMasterDataDelete = () => {
+    if (!deleteTarget) return
+    const isCategory = deleteTarget.kind === 'category'
+    if (isCategory) {
+      const next = categories.filter((item) => item.id !== deleteTarget.id)
+      setCategories(next)
+      persist({ categories: next }, 'Category')
+    } else {
+      const next = types.filter((item) => item.id !== deleteTarget.id)
+      setTypes(next)
+      persist({ types: next }, 'Program type')
+    }
+    setDeleteTarget(null)
   }
 
   const preview = useMemo(() => `${codeFormat.prefix}-${codeFormat.categoryCode}-${codeFormat.year}-${'1'.padStart(Number(codeFormat.sequenceLength) || 1, '0')}`, [codeFormat])
@@ -233,15 +293,30 @@ function ProgramSettingsPage() {
   return (
     <section className="program-settings-page">
       <div className="settings-page-header">
-        <div className="settings-title-wrap"><div className="settings-icon">⚙</div><div><h2>{activeTab === 'Units' ? 'Unit Management' : activeTab === 'Training Master' ? 'Training Master' : 'Program Settings'}</h2><p>{activeTab === 'Units' ? 'Add organizational units used by employees and SBU management.' : activeTab === 'Training Master' ? 'Manage reusable training courses and their renewal intervals.' : 'Configure program categories, default values, approval workflow and other program related settings.'}</p></div></div>
-        <div className="settings-breadcrumb">Settings {'>'} {activeTab}</div>
+        <div className="settings-title-wrap"><div className="settings-icon">⚙</div><div><h2>{activeTab === 'Units' ? 'Unit Management' : activeTab === 'Training Master' ? 'Training Master' : activeTab || 'Settings'}</h2><p>{activeTab === 'Units' ? 'Add organizational units used by employees and SBU management.' : activeTab === 'Training Master' ? 'Manage reusable training courses and their renewal intervals.' : activeTab ? 'Configure program categories, default values, approval workflow and other program related settings.' : 'Choose an area to manage application settings.'}</p></div></div>
+        <div className="settings-breadcrumb">{activeTab ? <>Settings {'>'} {activeTab}</> : 'Settings'}</div>
       </div>
-      <nav className="settings-tabs" aria-label="Program settings tabs">
-        {['General', 'Program Settings', 'Units', 'Training Master', 'Nomination Settings', 'Attendance Settings', 'Hall Settings', 'Approval Workflow', 'Notifications'].map((tab) => <button key={tab} type="button" className={`settings-tab ${tab === activeTab ? 'active' : ''}`} onClick={() => setActiveTab(tab)}>{tab}</button>)}
-      </nav>
+      {activeTab ? (
+        <button type="button" className="settings-back-link" onClick={returnToSettingsCards}>← Back to Settings</button>
+      ) : (
+        <nav className="settings-shortcuts" aria-label="Settings">
+          {settingsCards.map((card) => (
+            <button
+              key={card.title}
+              type="button"
+              className="settings-shortcut"
+              onClick={() => card.view ? onNavigateToModule?.(card.view) : openSettingsCard(card.title)}
+            >
+              <span className="settings-shortcut-icon" aria-hidden="true">{card.icon}</span>
+              <span><strong>{card.title}</strong><small>{card.description}</small></span>
+              <span className="settings-shortcut-arrow" aria-hidden="true">›</span>
+            </button>
+          ))}
+        </nav>
+      )}
       {activeTab === 'Units' && <UnitSettings />}
       {activeTab === 'Training Master' && <TrainingMasterSettings />}
-      {activeTab !== 'Program Settings' && activeTab !== 'Units' && activeTab !== 'Training Master' && <SettingsSection tab={activeTab} />}
+      {activeTab && activeTab !== 'Program Settings' && activeTab !== 'Units' && activeTab !== 'Training Master' && <SettingsSection tab={activeTab} />}
       {activeTab === 'Program Settings' && <>
       {message && <p className="settings-feedback success-message">{message}</p>}
       {error && <p className="settings-feedback error-message">{error}</p>}
@@ -303,6 +378,56 @@ function ProgramSettingsPage() {
         </div>
       </div>
       </>}
+      {masterDataForm && (
+        <div className="employee-modal-backdrop settings-master-data-backdrop" role="presentation">
+          <form
+            className="employee-modal master-data-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="master-data-form-title"
+            onSubmit={saveMasterDataForm}
+          >
+            <div className="panel-title">
+              <span id="master-data-form-title" className="panel-label">
+                {masterDataForm.id === null ? 'Add' : 'Edit'} {masterDataForm.kind === 'category' ? 'Category' : 'Program Type'}
+              </span>
+              <button type="button" className="close-detail" aria-label="Close editor" onClick={() => setMasterDataForm(null)}>×</button>
+            </div>
+            <label>
+              <span>{masterDataForm.kind === 'category' ? 'Category Name' : 'Program Type'} <span className="required-mark" aria-hidden="true">*</span></span>
+              <input
+                autoFocus
+                required
+                value={masterDataForm.name}
+                onChange={(event) => {
+                  setMasterDataForm({ ...masterDataForm, name: event.target.value })
+                  setMasterDataFormError('')
+                }}
+              />
+            </label>
+            <label>
+              <span>Description</span>
+              <input
+                value={masterDataForm.description}
+                onChange={(event) => setMasterDataForm({ ...masterDataForm, description: event.target.value })}
+              />
+            </label>
+            {masterDataFormError && <p className="field-warning" role="alert">{masterDataFormError}</p>}
+            <div className="unit-form-actions">
+              <button type="button" className="secondary-btn" onClick={() => setMasterDataForm(null)}>Cancel</button>
+              <button type="submit" className="primary-btn">Save</button>
+            </div>
+          </form>
+        </div>
+      )}
+      {deleteTarget && (
+        <ConfirmDialog
+          title={`Delete ${deleteTarget.kind === 'category' ? 'Category' : 'Program Type'}?`}
+          message={`Delete "${deleteTarget.name}"? This action cannot be undone.`}
+          onCancel={() => setDeleteTarget(null)}
+          onConfirm={confirmMasterDataDelete}
+        />
+      )}
     </section>
   )
 }

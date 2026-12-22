@@ -76,7 +76,7 @@ public class EmployeesController {
     }
 
     @GetMapping("/{employeeId}/nominations")
-    public EmployeeListResponse nominations(@PathVariable String employeeId) {
+    public EmployeeNominationHistoryResponse nominations(@PathVariable String employeeId) {
         return service.nominations(employeeId);
     }
 

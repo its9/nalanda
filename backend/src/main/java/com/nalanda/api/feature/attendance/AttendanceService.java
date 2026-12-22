@@ -3,7 +3,9 @@ package com.nalanda.api.feature.attendance;
 
 /* Business workflows for the attendance feature; coordinates persistence and related services. */
 import java.sql.Date;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
@@ -55,6 +57,7 @@ public class AttendanceService {
     }
 
     public AttendanceResponse create(AttendanceRequest request) {
+        validateFinalProgramDay(request.programId(), request.date());
         jdbc.update("""
                 INSERT INTO attendance (program_id, employee_id, attendance_date, status, remarks)
                 VALUES (?, ?, ?, ?, ?)
@@ -67,6 +70,7 @@ public class AttendanceService {
     }
 
     public AttendanceResponse update(Long id, AttendanceRequest request) {
+        validateFinalProgramDay(request.programId(), request.date());
         get(id);
         jdbc.update("UPDATE attendance SET program_id = ?, employee_id = ?, attendance_date = ?, status = ?, remarks = ? WHERE id = ?",
                 request.programId(), request.employeeId(), Date.valueOf(request.date()),
@@ -167,6 +171,34 @@ public class AttendanceService {
 
     private long count(Long programId) {
         return jdbc.queryForObject("SELECT COUNT(*) FROM attendance WHERE program_id = ?", Long.class, programId);
+    }
+
+    private void validateFinalProgramDay(Long programId, LocalDate attendanceDate) {
+        if (attendanceDate == null) {
+            throw new IllegalArgumentException("Attendance date is required.");
+        }
+        LocalDate endDate = jdbc.query("""
+                SELECT end_date FROM programs WHERE id = ?
+                """, (result, row) -> {
+            Date value = result.getDate(1);
+            return value == null ? null : value.toLocalDate();
+        }, programId).stream().findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Program not found: " + programId));
+        if (endDate == null) {
+            throw new IllegalArgumentException("Attendance cannot be marked for a program without a scheduled end date.");
+        }
+
+        LocalDate finalProgramDay = endDate;
+        if (finalProgramDay.getDayOfWeek() == DayOfWeek.SUNDAY) {
+            finalProgramDay = finalProgramDay.minusDays(1);
+        }
+        if (!attendanceDate.equals(finalProgramDay)) {
+            throw new IllegalArgumentException(
+                    "Attendance can only be marked for the final scheduled program day: " + finalProgramDay);
+        }
+        if (LocalDate.now(ZoneId.of("Asia/Kolkata")).isBefore(finalProgramDay)) {
+            throw new IllegalArgumentException("Attendance cannot be marked before the final scheduled program day.");
+        }
     }
 
     private AttendanceResponse map(NativeRow result, int row) {

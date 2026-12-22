@@ -48,6 +48,10 @@ public class EmployeeEntity {
         @Column(name = "joining_date")
         private LocalDate joiningDate;
 
+        @Column(name = "gender", nullable = false, length = 20)
+        @ColumnDefault("'NOT_PREFERRED'")
+        private String gender = "NOT_PREFERRED";
+
         // @Column(name = "status", length = 20)
         // @ColumnDefault("'ACTIVE'")
         // private String status = "ACTIVE";

@@ -2,11 +2,18 @@ package com.nalanda.api.dashboard;
 
 
 /* Business workflows for the dashboard service feature; coordinates persistence and related services. */
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import org.springframework.stereotype.Service;
 
 import com.nalanda.api.common.persistence.JpaNativeQuery;
+import com.nalanda.api.common.persistence.NativeRow;
 
 @Service
 public class DashboardService {
@@ -42,6 +49,52 @@ public class DashboardService {
                   AND UPPER(TRIM(p.status)) = 'COMPLETED'
                   AND UPPER(TRIM(a.status)) = 'PRESENT'
                 """, Long.class);
+    }
+
+    public DashboardController.CertificationDetails certificationDetails() {
+        List<CertificationRecord> records = jdbc.query("""
+                SELECT DISTINCT p.program_name AS certification_name,
+                       COALESCE(YEAR(p.end_date), YEAR(a.attendance_date), YEAR(p.start_date)) AS certification_year,
+                       e.employee_number, e.employee_name, s.sbu_name, u.unit_name
+                FROM programs p
+                JOIN program_types pt ON pt.id = p.program_type_id
+                JOIN attendance a ON a.program_id = p.id
+                JOIN employees e ON e.employee_number = a.employee_id
+                LEFT JOIN sbu s ON s.id = e.sbu_id
+                LEFT JOIN units u ON u.id = s.unit_id
+                WHERE LOWER(TRIM(pt.type_name)) = 'certification'
+                  AND UPPER(TRIM(p.status)) = 'COMPLETED'
+                  AND UPPER(TRIM(a.status)) = 'PRESENT'
+                ORDER BY certification_name, e.employee_name, certification_year
+                """, this::mapCertificationRecord);
+
+        Map<String, List<CertificationRecord>> recordsByCertification = new LinkedHashMap<>();
+        Set<String> certifiedEmployees = new HashSet<>();
+        for (CertificationRecord record : records) {
+            recordsByCertification.computeIfAbsent(record.certificationName(), ignored -> new ArrayList<>()).add(record);
+            certifiedEmployees.add(record.employeeId());
+        }
+
+        List<DashboardController.CertificationProgram> programs = new ArrayList<>();
+        recordsByCertification.forEach((certificationName, certificationRecords) -> {
+            Map<String, CertificationRecord> employeesById = new LinkedHashMap<>();
+            Map<String, Set<Integer>> yearsByEmployee = new LinkedHashMap<>();
+            for (CertificationRecord record : certificationRecords) {
+                employeesById.putIfAbsent(record.employeeId(), record);
+                if (record.certificationYear() != null) {
+                    yearsByEmployee.computeIfAbsent(record.employeeId(), ignored -> new LinkedHashSet<>())
+                            .add(record.certificationYear());
+                }
+            }
+            List<DashboardController.CertifiedEmployee> employees = employeesById.values().stream()
+                    .map(record -> new DashboardController.CertifiedEmployee(record.employeeId(),
+                            record.employeeName(), record.sbu(), record.unit(),
+                            yearsByEmployee.getOrDefault(record.employeeId(), Set.of()).stream().toList()))
+                    .toList();
+            programs.add(new DashboardController.CertificationProgram(certificationName,
+                    employees.size(), employees));
+        });
+        return new DashboardController.CertificationDetails(certifiedEmployees.size(), programs);
     }
 
     public DashboardController.ChartData attendance() {
@@ -111,6 +164,18 @@ public class DashboardService {
     private int count(String sql) { return number(sql).intValue(); }
     private Number number(String sql) { return jdbc.queryForObject(sql, Number.class); }
     private DashboardController.ChartData chart(List<String> labels, List<Number> values) { return new DashboardController.ChartData(labels, values); }
+
+    private CertificationRecord mapCertificationRecord(NativeRow row, int rowNumber) {
+        String year = row.getString("certification_year");
+        return new CertificationRecord(row.getString("certification_name"),
+                year == null ? null : Integer.valueOf(year), row.getString("employee_number"),
+                row.getString("employee_name"), row.getString("sbu_name"), row.getString("unit_name"));
+    }
+
+    private record CertificationRecord(String certificationName, Integer certificationYear,
+            String employeeId, String employeeName,
+            String sbu, String unit) {
+    }
 
     record UnitEmployeeCount(String unitName, long employeeCount) {}
 }

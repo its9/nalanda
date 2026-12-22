@@ -83,6 +83,21 @@ class EmployeeModelsTest {
     }
 
     @Test
+    void normalizesSupportedGendersAndDefaultsToNotPreferred() {
+        EmployeeRequest defaultGender = new EmployeeRequest("123", "Employee", "Quality SBU", "Quality Wing",
+                "employee@bel.co.in", null, "0123456789", "1234", null, null, "ACTIVE");
+        EmployeeRequest female = new EmployeeRequest("124", "Employee", "Quality SBU", "Quality Wing",
+                "employee@bel.co.in", null, "0123456789", "1234", null, null, "ACTIVE", "female");
+        EmployeeRequest invalidGender = new EmployeeRequest("125", "Employee", "Quality SBU", "Quality Wing",
+                "employee@bel.co.in", null, "0123456789", "1234", null, null, "ACTIVE", "OTHER");
+
+        assertEquals("NOT_PREFERRED", defaultGender.gender());
+        assertEquals("FEMALE", female.gender());
+        assertTrue(validator.validate(invalidGender).stream()
+                .anyMatch(violation -> violation.getPropertyPath().toString().equals("gender")));
+    }
+
+    @Test
     void serializesBelEmailThroughLegacyEmailProperty() throws Exception {
         EmployeeResponse response = new EmployeeResponse("123", "Employee", "Quality SBU", "QUALITY", "Quality Wing",
                 "employee@bel.co.in", "personal@example.com", "0123456789", "1234", null, null, "ACTIVE");

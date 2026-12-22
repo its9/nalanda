@@ -1,6 +1,6 @@
 // React UI for feedback management; owns the view interactions and calls shared API helpers as needed.
 import { useEffect, useMemo, useState } from 'react'
-import { getResource } from '../api/dashboardApi'
+import { createFeedback, getAttendance, getEmployees, getResource } from '../api/dashboardApi'
 
 function formatDate(value) {
   if (!value) return '-'
@@ -14,9 +14,37 @@ function starString(rating) {
   return '★'.repeat(normalized) + '☆'.repeat(5 - normalized)
 }
 
+function normalizeFeedback(item, index, programMap) {
+  const programId = item.programId ?? item.program_id ?? item.program?.id
+  return {
+    id: item.id ?? index + 1,
+    date: item.feedbackDate || item.date || item.createdAt || item.updatedAt || '',
+    programId,
+    programName: item.programName || programMap.get(String(programId)) || `Program ${programId || index + 1}`,
+    employeeName: item.employeeName || item.employee?.name || item.employeeId || 'Employee',
+    sbu: item.sbu || item.employee?.sbu || '-',
+    type: item.type || item.programType || 'Internal',
+    rating: Number(item.rating ?? item.overallRating ?? item.contentRating ?? 0),
+    comments: item.comments ?? '',
+    status: item.status || 'Reviewed',
+  }
+}
+
+function newFeedbackForm() {
+  return {
+    programId: '',
+    employeeId: '',
+    rating: '5',
+    comments: '',
+    feedbackDate: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()),
+  }
+}
+
 function FeedbackManagement() {
   const [rows, setRows] = useState([])
   const [programs, setPrograms] = useState([])
+  const [employees, setEmployees] = useState([])
+  const [programAttendees, setProgramAttendees] = useState([])
   const [selectedProgram, setSelectedProgram] = useState('All Programs')
   const [selectedType, setSelectedType] = useState('All')
   const [startDate, setStartDate] = useState('')
@@ -24,42 +52,46 @@ function FeedbackManagement() {
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [showCollectForm, setShowCollectForm] = useState(false)
+  const [feedbackForm, setFeedbackForm] = useState(newFeedbackForm)
+  const [submitError, setSubmitError] = useState('')
+  const [submitMessage, setSubmitMessage] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [attendeesLoading, setAttendeesLoading] = useState(false)
+  const [attendeesError, setAttendeesError] = useState('')
 
   useEffect(() => {
     let active = true
 
-    Promise.all([
+    Promise.allSettled([
       getResource('/programs'),
       getResource('/feedback'),
+      getEmployees(),
     ])
-      .then(([programResponse, feedbackResponse]) => {
+      .then(([programResult, feedbackResult, employeeResult]) => {
         if (!active) return
 
+        const programResponse = programResult.status === 'fulfilled' ? programResult.value : null
+        const feedbackResponse = feedbackResult.status === 'fulfilled' ? feedbackResult.value : null
+        const employeeResponse = employeeResult.status === 'fulfilled' ? employeeResult.value : null
         const programList = programResponse?.items || []
         const programMap = new Map(programList.map((program) => [String(program.id), program.name || `Program ${program.id}`]))
 
-        const normalized = (feedbackResponse?.items || []).map((item, index) => ({
-          id: item.id ?? index + 1,
-          date: item.feedbackDate || item.date || item.createdAt || item.updatedAt || new Date().toISOString(),
-          programId: item.programId ?? item.program_id ?? item.program?.id ?? item.programId,
-          programName: item.programName || programMap.get(String(item.programId ?? item.program_id ?? item.program?.id)) || `Program ${item.programId ?? item.program_id ?? index + 1}`,
-          employeeName: item.employeeName || item.employee?.name || item.employeeId || 'Employee',
-          sbu: item.sbu || item.employee?.sbu || 'Production',
-          type: item.type || (item.programType || 'Internal'),
-          rating: Number(item.rating ?? item.overallRating ?? item.contentRating ?? 4),
-          comments: item.comments || 'No comments provided.',
-          status: item.status || 'Reviewed',
-        }))
+        const normalized = (feedbackResponse?.items || []).map((item, index) => normalizeFeedback(item, index, programMap))
+        const failures = [
+          ['Programs', programResult],
+          ['Feedback', feedbackResult],
+          ['Employees', employeeResult],
+        ]
+          .filter(([, result]) => result.status === 'rejected')
+          .map(([resource, result]) => `${resource}: ${result.reason?.message || String(result.reason)}`)
 
         setPrograms(programList)
+        setEmployees(employeeResponse?.items || [])
         setRows(normalized)
         setSelected(normalized[0] || null)
-      })
-      .catch(() => {
-        if (!active) return
-        setPrograms([])
-        setRows([])
-        setSelected(null)
+        setLoadError(failures.join(' | '))
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -67,6 +99,87 @@ function FeedbackManagement() {
 
     return () => { active = false }
   }, [])
+
+  useEffect(() => {
+    if (!showCollectForm || !feedbackForm.programId) {
+      setProgramAttendees([])
+      setAttendeesError('')
+      setAttendeesLoading(false)
+      return undefined
+    }
+
+    let active = true
+    setProgramAttendees([])
+    setAttendeesError('')
+    setAttendeesLoading(true)
+    getAttendance({ programId: feedbackForm.programId })
+      .then((response) => {
+        if (!active) return
+        const presentAttendees = (response?.items || [])
+          .filter((record) => String(record.status).toUpperCase() === 'PRESENT')
+          .map((record) => {
+            const employeeId = String(record.employeeNumber || record.employeeId)
+            const employee = employees.find((item) => String(item.employeeId) === employeeId)
+            return {
+              employeeId,
+              employeeName: record.employeeName || employee?.name || employeeId,
+              sbu: employee?.sbu || '-',
+            }
+          })
+        setProgramAttendees([...new Map(presentAttendees.map((item) => [item.employeeId, item])).values()])
+      })
+      .catch((error) => {
+        if (active) setAttendeesError(error.message)
+      })
+      .finally(() => {
+        if (active) setAttendeesLoading(false)
+      })
+
+    return () => { active = false }
+  }, [employees, feedbackForm.programId, showCollectForm])
+
+  async function submitFeedback(event) {
+    event.preventDefault()
+    setSubmitError('')
+    setSubmitMessage('')
+    setSubmitting(true)
+    const rating = Number(feedbackForm.rating)
+    try {
+      const saved = await createFeedback({
+        programId: feedbackForm.programId,
+        employeeId: feedbackForm.employeeId,
+        rating,
+        contentRating: rating,
+        facultyRating: rating,
+        facilityRating: rating,
+        comments: feedbackForm.comments,
+        feedbackDate: feedbackForm.feedbackDate,
+      })
+      if (!saved?.id) throw new Error('The feedback service did not return the saved record.')
+
+      const programMap = new Map(programs.map((program) => [String(program.id), program.name || `Program ${program.id}`]))
+      const employee = programAttendees.find((item) => String(item.employeeId) === String(feedbackForm.employeeId))
+      const savedRow = normalizeFeedback({
+        ...saved,
+        employeeName: saved.employeeName || employee?.name,
+        sbu: saved.sbu || employee?.sbu,
+      }, 0, programMap)
+      setRows((current) => [savedRow, ...current])
+      setSelected(savedRow)
+      setSelectedProgram('All Programs')
+      setSelectedType('All')
+      setStartDate('')
+      setEndDate('')
+      setSearch('')
+      setFeedbackForm(newFeedbackForm())
+      setSubmitMessage('Feedback saved successfully.')
+      setShowCollectForm(false)
+    } catch (error) {
+      setSubmitError(error.message)
+    } finally {
+      setSubmitting(false)
+    }
+  }
 
   const programOptions = useMemo(() => {
     return [...new Set([...programs.map((program) => program.name), ...rows.map((row) => row.programName)])].filter(Boolean)
@@ -172,9 +285,56 @@ function FeedbackManagement() {
             </div>
           </label>
 
-          <button type="button" className="primary-button">＋ Collect Feedback</button>
+          <button type="button" className="primary-button" onClick={() => { setSubmitError(''); setSubmitMessage(''); setFeedbackForm(newFeedbackForm()); setShowCollectForm(true) }}>＋ Collect Feedback</button>
         </div>
       </div>
+
+      {loadError && <p className="form-error" role="alert">{loadError}</p>}
+      {submitMessage && <p className="settings-feedback" role="status">{submitMessage}</p>}
+      {showCollectForm && <div className="employee-modal-backdrop" role="presentation">
+        <form className="employee-modal feedback-entry-modal" onSubmit={submitFeedback} role="dialog" aria-modal="true" aria-labelledby="feedback-entry-title">
+          <div className="panel-title">
+            <span id="feedback-entry-title" className="panel-label">Collect Feedback</span>
+            <button type="button" className="close-detail" aria-label="Close feedback form" onClick={() => setShowCollectForm(false)}>×</button>
+          </div>
+          <label>
+            Program
+            <select required value={feedbackForm.programId} onChange={(event) => setFeedbackForm({ ...feedbackForm, programId: event.target.value })}>
+              <option value="">Select a program</option>
+              {programs.map((program) => <option key={program.id} value={program.id}>{program.name}</option>)}
+            </select>
+          </label>
+          <label>
+            Present attendee
+            <select required value={feedbackForm.employeeId} disabled={!feedbackForm.programId || attendeesLoading || !programAttendees.length} onChange={(event) => setFeedbackForm({ ...feedbackForm, employeeId: event.target.value })}>
+              <option value="">Select an employee</option>
+              {programAttendees.map((employee) => <option key={employee.employeeId} value={employee.employeeId}>{employee.employeeName} ({employee.employeeId})</option>)}
+            </select>
+          </label>
+          {attendeesLoading && <p className="empty-table" role="status">Loading attendees for this program...</p>}
+          {attendeesError && <p className="form-error" role="alert">{attendeesError}</p>}
+          {!attendeesLoading && !attendeesError && feedbackForm.programId && !programAttendees.length && <p className="empty-table">No employees marked Present for this program yet.</p>}
+          <label>
+            Rating
+            <select required value={feedbackForm.rating} onChange={(event) => setFeedbackForm({ ...feedbackForm, rating: event.target.value })}>
+              {[5, 4, 3, 2, 1].map((rating) => <option key={rating} value={rating}>{rating} / 5</option>)}
+            </select>
+          </label>
+          <label>
+            Feedback Date
+            <input type="date" required value={feedbackForm.feedbackDate} onChange={(event) => setFeedbackForm({ ...feedbackForm, feedbackDate: event.target.value })} />
+          </label>
+          <label>
+            Comments
+            <textarea rows="4" value={feedbackForm.comments} onChange={(event) => setFeedbackForm({ ...feedbackForm, comments: event.target.value })} />
+          </label>
+          {submitError && <p className="form-error" role="alert">{submitError}</p>}
+          <div className="feedback-form-actions">
+            <button type="button" className="action-secondary" onClick={() => setShowCollectForm(false)}>Cancel</button>
+            <button type="submit" className="action-primary" disabled={submitting || attendeesLoading || !programs.length || !feedbackForm.employeeId}>{submitting ? 'Saving...' : 'Save Feedback'}</button>
+          </div>
+        </form>
+      </div>}
 
       {loading ? (
         <div className="empty-table">Loading feedback data...</div>

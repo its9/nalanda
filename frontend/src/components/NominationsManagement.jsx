@@ -518,7 +518,7 @@ function NominationsManagement({ data, error }) {
                     <td><span className={`employee-eligibility ${employee.eligible ? 'eligible' : 'ineligible'}`}>
                       {employee.eligible ? 'Eligible' : 'Not eligible'}
                     </span></td>
-                    <td>{employee.eligible ? '' : employee.eligibilityReason || 'Reason unavailable'}</td>
+                    <td>{employee.eligibilityReason || (employee.eligible ? '' : 'Reason unavailable')}</td>
                     <td>
                       {employee.eligible && <button
                         type="button"
@@ -644,6 +644,7 @@ function NominationsManagement({ data, error }) {
             <dt>Employee Name</dt><dd>{selected.employeeName || '-'}</dd>
             <dt>Status</dt><dd><span className={`nomination-status ${String(selected.status || '').toLowerCase()}`}>{selected.status}</span></dd>
             <dt>Nomination Date</dt><dd>{selected.nominationDate || selected.createdAt || '-'}</dd>
+            <dt>Remark</dt><dd>{selected.remarks || '-'}</dd>
           </dl>
           {selected.status === 'PENDING' && <div className="nomination-decision-actions">
             <button type="button" onClick={() => changeStatus(selected.id, 'APPROVED')}>Approve</button>

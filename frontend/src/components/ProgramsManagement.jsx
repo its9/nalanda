@@ -262,11 +262,11 @@ function ProgramForm({ form, setForm, halls, programs, programTypes, programType
     setForm((current) => ({ ...current, [field]: value, programDays: '' }))
   }
   return (
-    <div className="employee-modal-backdrop">
-      <form className="employee-modal program-modal" onSubmit={onSubmit}>
+    <div className="employee-modal-backdrop employee-form-modal-backdrop program-form-modal-backdrop" role="presentation">
+      <form className="employee-modal program-modal" onSubmit={onSubmit} role="dialog" aria-modal="true" aria-labelledby="program-form-title">
         <div className="panel-title">
-          <span className="panel-label">{editing ? 'Edit Program' : 'Add Program'}</span>
-          <button type="button" className="close-detail" onClick={onClose}>×</button>
+          <span className="panel-label" id="program-form-title">{editing ? 'Edit Program' : 'Add Program'}</span>
+          <button type="button" className="close-detail" onClick={onClose} aria-label="Close program form">×</button>
         </div>
         <label>
           <span>Training Name <span className="required-mark" aria-hidden="true">*</span></span>

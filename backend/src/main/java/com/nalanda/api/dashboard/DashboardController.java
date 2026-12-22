@@ -33,6 +33,11 @@ public class DashboardController {
         return dashboardService.certifications();
     }
 
+    @GetMapping("/certifications/details")
+    public CertificationDetails certificationDetails() {
+        return dashboardService.certificationDetails();
+    }
+
     @GetMapping("/attendance")
     public ChartData attendance() {
         return dashboardService.attendance();
@@ -86,6 +91,17 @@ public class DashboardController {
 
     public record ChartData(java.util.List<String> labels, java.util.List<Number> values) {
 
+    }
+
+    public record CertificationDetails(long totalCertifiedEmployees, java.util.List<CertificationProgram> programs) {
+    }
+
+    public record CertificationProgram(String certificationName, long certifiedCount,
+            java.util.List<CertifiedEmployee> employees) {
+    }
+
+    public record CertifiedEmployee(String employeeId, String employeeName, String sbu, String unit,
+            java.util.List<Integer> yearsCertified) {
     }
 
 }

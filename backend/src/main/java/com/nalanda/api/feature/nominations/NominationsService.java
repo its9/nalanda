@@ -182,6 +182,87 @@ public class NominationsService {
                           )
                     ) AS attended_year,
 
+                    (
+                        SELECT YEAR(COALESCE(previous_program.start_date, previous_nomination.nomination_date))
+                        FROM nominations previous_nomination
+                        JOIN programs previous_program
+                            ON previous_program.id = previous_nomination.program_id
+                        WHERE previous_nomination.employee_id = e.employee_number
+                          AND previous_program.training_id = selected_program.training_id
+                          AND previous_program.id <> selected_program.id
+                          AND (
+                              (selected_program.start_date IS NOT NULL
+                               AND previous_program.start_date < selected_program.start_date)
+                              OR
+                              (selected_program.start_date IS NULL
+                               AND previous_program.id < selected_program.id)
+                          )
+                          AND NOT EXISTS (
+                              SELECT 1
+                              FROM attendance previous_attendance
+                              WHERE previous_attendance.program_id = previous_program.id
+                                AND previous_attendance.employee_id = e.employee_number
+                                AND UPPER(TRIM(previous_attendance.status)) = 'PRESENT'
+                          )
+                        ORDER BY COALESCE(previous_program.start_date, previous_nomination.nomination_date) DESC,
+                                 previous_nomination.id DESC
+                        LIMIT 1
+                    ) AS previous_nominated_year,
+
+                    (
+                        SELECT previous_program.batch_number
+                        FROM nominations previous_nomination
+                        JOIN programs previous_program
+                            ON previous_program.id = previous_nomination.program_id
+                        WHERE previous_nomination.employee_id = e.employee_number
+                          AND previous_program.training_id = selected_program.training_id
+                          AND previous_program.id <> selected_program.id
+                          AND (
+                              (selected_program.start_date IS NOT NULL
+                               AND previous_program.start_date < selected_program.start_date)
+                              OR
+                              (selected_program.start_date IS NULL
+                               AND previous_program.id < selected_program.id)
+                          )
+                          AND NOT EXISTS (
+                              SELECT 1
+                              FROM attendance previous_attendance
+                              WHERE previous_attendance.program_id = previous_program.id
+                                AND previous_attendance.employee_id = e.employee_number
+                                AND UPPER(TRIM(previous_attendance.status)) = 'PRESENT'
+                          )
+                        ORDER BY COALESCE(previous_program.start_date, previous_nomination.nomination_date) DESC,
+                                 previous_nomination.id DESC
+                        LIMIT 1
+                    ) AS previous_nominated_batch,
+
+                    (
+                        SELECT UPPER(TRIM(previous_nomination.status))
+                        FROM nominations previous_nomination
+                        JOIN programs previous_program
+                            ON previous_program.id = previous_nomination.program_id
+                        WHERE previous_nomination.employee_id = e.employee_number
+                          AND previous_program.training_id = selected_program.training_id
+                          AND previous_program.id <> selected_program.id
+                          AND (
+                              (selected_program.start_date IS NOT NULL
+                               AND previous_program.start_date < selected_program.start_date)
+                              OR
+                              (selected_program.start_date IS NULL
+                               AND previous_program.id < selected_program.id)
+                          )
+                          AND NOT EXISTS (
+                              SELECT 1
+                              FROM attendance previous_attendance
+                              WHERE previous_attendance.program_id = previous_program.id
+                                AND previous_attendance.employee_id = e.employee_number
+                                AND UPPER(TRIM(previous_attendance.status)) = 'PRESENT'
+                          )
+                        ORDER BY COALESCE(previous_program.start_date, previous_nomination.nomination_date) DESC,
+                                 previous_nomination.id DESC
+                        LIMIT 1
+                    ) AS previous_nomination_status,
+
                     CASE
                         WHEN EXISTS (
                             SELECT 1
@@ -200,30 +281,6 @@ public class NominationsService {
                                    AND previous_program.id < selected_program.id)
                               )
                         ) THEN 'NOT_ELIGIBLE'
-
-                        WHEN EXISTS (
-                            SELECT 1
-                            FROM nominations previous_nomination
-                            JOIN programs previous_program
-                                ON previous_program.id = previous_nomination.program_id
-                            WHERE previous_nomination.employee_id = e.employee_number
-                              AND previous_program.training_id = selected_program.training_id
-                              AND previous_program.id <> selected_program.id
-                              AND UPPER(TRIM(previous_nomination.status)) <> 'CANCELLED'
-                              AND (
-                                  (selected_program.start_date IS NOT NULL
-                                   AND previous_program.start_date < selected_program.start_date)
-                                  OR
-                                  (selected_program.start_date IS NULL
-                                   AND previous_program.id < selected_program.id)
-                              )
-                              AND NOT EXISTS (
-                                  SELECT 1
-                                  FROM attendance a
-                                  WHERE a.program_id = previous_program.id
-                                    AND a.employee_id = e.employee_number
-                              )
-                        ) THEN 'PENDING_VERIFICATION'
 
                         WHEN EXISTS (
                             SELECT 1
@@ -263,6 +320,12 @@ public class NominationsService {
             Integer attendedYear = attendedYearValue == null
                     ? null
                     : Integer.valueOf(attendedYearValue);
+            String previousNominatedYearValue = result.getString("previous_nominated_year");
+            Integer previousNominatedYear = previousNominatedYearValue == null
+                    ? null
+                    : Integer.valueOf(previousNominatedYearValue);
+            String previousNominatedBatch = result.getString("previous_nominated_batch");
+            String previousNominationStatus = result.getString("previous_nomination_status");
 
             boolean eligible = "ELIGIBLE".equals(eligibilityStatus);
 
@@ -271,8 +334,8 @@ public class NominationsService {
                         ? "Already attended this training in " + attendedYear
                         : "Does not meet the eligibility requirements";
 
-                case "PENDING_VERIFICATION" ->
-                    "Previously nominated, but attendance has not been recorded";
+                case "ELIGIBLE" -> previousNominationRemark(previousNominatedYear,
+                        previousNominatedBatch, previousNominationStatus);
 
                 default -> null;
             };
@@ -313,10 +376,68 @@ public class NominationsService {
             throw new ConflictException("Employee " + request.employeeId()
                     + " does not have a designation eligible for this program");
         }
+        String remarks = request.remarks();
+        String previousNominationRemark = previousNominationRemark(request.programId(), request.employeeId());
+        if (previousNominationRemark != null) {
+            remarks = remarks == null || remarks.isBlank()
+                    ? previousNominationRemark
+                    : remarks.trim() + " | " + previousNominationRemark;
+        }
         Long id = jdbc.insertAndReturnId(
                 "INSERT INTO nominations (program_id, employee_id, nomination_date, status, remarks) VALUES (?, ?, ?, ?, ?)",
-                request.programId(), request.employeeId(), LocalDate.now(), "PENDING", request.remarks());
+                request.programId(), request.employeeId(), LocalDate.now(), "PENDING", remarks);
         return get(id);
+    }
+
+    private String previousNominationRemark(Integer year, String batchNumber, String status) {
+        if (year == null) {
+            return null;
+        }
+        String batchText = batchNumber == null || batchNumber.isBlank()
+                ? ""
+                : " for batch " + batchNumber.trim();
+        String history = "Previously nominated in " + year + batchText;
+        if ("CANCELLED".equalsIgnoreCase(status)) {
+            return history + "; previous nomination was cancelled/rejected. Eligible to nominate again.";
+        }
+        return history + "; attendance was not recorded. Eligible to nominate again.";
+    }
+
+    private String previousNominationRemark(Long programId, String employeeId) {
+        List<String> remarks = jdbc.query("""
+                SELECT YEAR(COALESCE(previous_program.start_date, previous_nomination.nomination_date)) AS previous_year,
+                       previous_program.batch_number,
+                       UPPER(TRIM(previous_nomination.status)) AS previous_status
+                FROM nominations previous_nomination
+                JOIN programs previous_program
+                    ON previous_program.id = previous_nomination.program_id
+                JOIN programs selected_program
+                    ON selected_program.id = ?
+                WHERE previous_nomination.employee_id = ?
+                  AND previous_program.training_id = selected_program.training_id
+                  AND previous_program.id <> selected_program.id
+                  AND (
+                      (selected_program.start_date IS NOT NULL
+                       AND previous_program.start_date < selected_program.start_date)
+                      OR
+                      (selected_program.start_date IS NULL
+                       AND previous_program.id < selected_program.id)
+                  )
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM attendance previous_attendance
+                      WHERE previous_attendance.program_id = previous_program.id
+                        AND previous_attendance.employee_id = previous_nomination.employee_id
+                        AND UPPER(TRIM(previous_attendance.status)) = 'PRESENT'
+                  )
+                ORDER BY COALESCE(previous_program.start_date, previous_nomination.nomination_date) DESC,
+                         previous_nomination.id DESC
+                LIMIT 1
+                """, (result, row) -> previousNominationRemark(
+                        result.getInt("previous_year"),
+                        result.getString("batch_number"),
+                        result.getString("previous_status")), programId, employeeId);
+        return remarks.stream().findFirst().orElse(null);
     }
 
     private boolean hasActiveNomination(Long programId, String employeeId) {

@@ -1,9 +1,10 @@
 // Application shell: coordinates shared data, page navigation, and feature views.
 import { useEffect, useState } from 'react'
 import './App.css'
-import { getAttendance, getDashboardData, getServerTime, getSettings } from './api/dashboardApi'
+import { getAttendance, getCertificationDetails, getDashboardData, getServerTime, getSettings } from './api/dashboardApi'
 import EmployeeManagement from './components/EmployeeManagement'
 import AttendanceManagement from './components/AttendanceManagement'
+import CertificationManagement from './components/CertificationManagement'
 import DocumentManagement from './components/DocumentManagement'
 import DesignationEmployeesPage from './components/DesignationEmployeesPage'
 import SbuManagement from './components/SbuManagement'
@@ -15,10 +16,19 @@ import ResourceView from './components/ResourceView'
 import Sidebar from './components/Sidebar'
 import StatCard from './components/StatCard'
 import UsersRolesManagement from './components/UsersRolesManagement'
+
+const PROGRAM_CHART_COLORS = ['#3aa7ff', '#2ec8bb', '#f4b037', '#f15b5b']
+
+function getProgramStatusFilter(label) {
+  const status = String(label).toUpperCase()
+  return ['PLANNED', 'SCHEDULED', 'UPCOMING'].includes(status) ? 'UPCOMING' : status
+}
+
 function MainApp() {
   const [serverTime, setServerTime] = useState(null)
   const [localDate, setLocalDate] = useState(() => new Date())
   const [activeView, setActiveView] = useState(() => {
+    if (new URLSearchParams(window.location.search).has('employeeId')) return 'Employees'
     try {
       return window.localStorage.getItem('nalanda.activeView') || 'Dashboard'
     } catch {
@@ -26,18 +36,26 @@ function MainApp() {
     }
   })
   const [dashboard, setDashboard] = useState(null)
+  const [certificationDetailsOpen, setCertificationDetailsOpen] = useState(false)
+  const [certificationDetails, setCertificationDetails] = useState(null)
+  const [certificationDetailsLoading, setCertificationDetailsLoading] = useState(false)
+  const [certificationDetailsError, setCertificationDetailsError] = useState('')
+  const [selectedCertificationProgramId, setSelectedCertificationProgramId] = useState('')
   const [distributionProgramId, setDistributionProgramId] = useState('')
   const [distributionAttendance, setDistributionAttendance] = useState({ programId: '', items: [], error: '' })
   const [apiState, setApiState] = useState('loading')
   const [searchQuery, setSearchQuery] = useState('')
   const [programStatusFilter, setProgramStatusFilter] = useState('')
-  const [sidebarPinned, setSidebarPinned] = useState(false)
-  const [sidebarHovered, setSidebarHovered] = useState(false)
+  const [sidebarOpen, setSidebarOpen] = useState(false)
   const [isMobile, setIsMobile] = useState(() => window.matchMedia('(max-width: 760px)').matches)
   const [branding, setBranding] = useState({ organizationName: 'Bharat Electronics Limited (BEL)', wing: 'Quality Wing', logo: '' })
+  const [employeeProfileId, setEmployeeProfileId] = useState(() => new URLSearchParams(window.location.search).get('employeeId') || '')
   const resourceViews = ['Programs', 'Nominations', 'Attendance', 'Faculty', 'Halls', 'Reports', 'Documents', 'Feedback', 'Users & Roles', 'Backup & Restore', 'Settings']
 
   function navigateTo(view) {
+    if (view !== activeView) {
+      window.history.pushState({ nalandaView: view }, '', window.location.href)
+    }
     setActiveView(view)
     try {
       window.localStorage.setItem('nalanda.activeView', view)
@@ -46,30 +64,119 @@ function MainApp() {
     }
   }
 
+  function navigateFromSettings(view) {
+    if (view !== activeView) {
+      window.history.pushState({ nalandaView: view, settingsParent: 'Settings' }, '', window.location.href)
+    }
+    setActiveView(view)
+    try {
+      window.localStorage.setItem('nalanda.activeView', view)
+    } catch {
+      // The page still navigates when browser storage is unavailable.
+    }
+    if (isMobile) setSidebarOpen(false)
+  }
+
+  function returnToSettings() {
+    if (window.history.state?.settingsParent === 'Settings') {
+      window.history.back()
+      return
+    }
+    navigateTo('Settings')
+  }
+
   function handleNavigate(view) {
+    if (view === 'Employees' && employeeProfileId) {
+      const url = new URL(window.location.href)
+      url.searchParams.delete('employeeId')
+      window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
+      setEmployeeProfileId('')
+    }
     if (view === 'Programs') {
       setProgramStatusFilter('')
     }
     navigateTo(view)
-    if (isMobile) {
-      setSidebarPinned(false)
-    }
+    if (isMobile) setSidebarOpen(false)
   }
 
   function showProgramsByStatus(status) {
     setProgramStatusFilter(status)
     navigateTo('Programs')
-    if (isMobile) {
-      setSidebarPinned(false)
+    if (isMobile) setSidebarOpen(false)
+  }
+
+  function openCertificationDetails() {
+    setCertificationDetailsOpen(true)
+    if (certificationDetails) return
+
+    setCertificationDetailsLoading(true)
+    setCertificationDetailsError('')
+    getCertificationDetails()
+      .then((details) => {
+        setCertificationDetails(details)
+        setSelectedCertificationProgramId(details.programs?.[0]?.certificationName || '')
+      })
+      .catch((error) => {
+        setCertificationDetailsError(error.message || 'Unable to load certification details.')
+      })
+      .finally(() => setCertificationDetailsLoading(false))
+  }
+
+  function handleProgramChartClick(event) {
+    if (!programChartTotal) return
+
+    let segmentIndex
+    if (event.detail === 0) {
+      segmentIndex = programChartValues.findIndex((value) => value > 0)
+    } else {
+      const bounds = event.currentTarget.getBoundingClientRect()
+      const deltaX = event.clientX - (bounds.left + bounds.width / 2)
+      const deltaY = event.clientY - (bounds.top + bounds.height / 2)
+      const distance = Math.hypot(deltaX, deltaY)
+      if (distance < bounds.width * (53 / 150) || distance > bounds.width / 2) return
+
+      const angle = ((Math.atan2(deltaX, -deltaY) / (Math.PI * 2)) + 1) % 1
+      let progress = 0
+      segmentIndex = programChartValues.findIndex((value) => {
+        const start = progress
+        progress += value / programChartTotal
+        return value > 0 && angle >= start && angle < progress
+      })
     }
+
+    const label = programChartLabels[segmentIndex]
+    if (label) showProgramsByStatus(getProgramStatusFilter(label))
   }
 
   useEffect(() => {
     const mediaQuery = window.matchMedia('(max-width: 760px)')
-    const updateScreenSize = () => setIsMobile(mediaQuery.matches)
+    const updateScreenSize = () => {
+      setIsMobile(mediaQuery.matches)
+      if (!mediaQuery.matches) setSidebarOpen(false)
+    }
     mediaQuery.addEventListener('change', updateScreenSize)
     return () => mediaQuery.removeEventListener('change', updateScreenSize)
   }, [])
+
+  useEffect(() => {
+    window.history.replaceState(
+      { ...(window.history.state || {}), nalandaView: activeView },
+      '',
+      window.location.href,
+    )
+    const handlePopState = (event) => {
+      const view = event.state?.nalandaView
+      if (typeof view !== 'string') return
+      setActiveView(view)
+      try {
+        window.localStorage.setItem('nalanda.activeView', view)
+      } catch {
+        // The page still navigates when browser storage is unavailable.
+      }
+    }
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [activeView])
 
   useEffect(() => {
     const updateServerTime = () => {
@@ -137,24 +244,29 @@ function MainApp() {
   const summary = dashboard?.summary
   const certificationCount = typeof dashboard?.certifications === 'number' ? dashboard.certifications : null
   const hasLegacyCertifications = Array.isArray(dashboard?.certifications)
-  const countDashboardPrograms = (...statuses) => {
-    if (!dashboard?.programs) return '-'
-    const matchingStatuses = new Set(statuses)
-    return dashboard.programs.filter((program) => matchingStatuses.has(String(program.status || '').toUpperCase())).length
-  }
+  const selectedCertificationProgram = certificationDetails?.programs?.find(
+    (program) => program.certificationName === selectedCertificationProgramId,
+  )
+  const programChartLabels = dashboard?.programsChart?.labels || []
+  const programChartValues = programChartLabels.map((_, index) => {
+    const value = Number(dashboard?.programsChart?.values?.[index] || 0)
+    return Number.isFinite(value) ? Math.max(0, value) : 0
+  })
+  const programChartTotal = programChartValues.reduce((total, value) => total + value, 0)
+  let programChartProgress = 0
+  const programChartStops = programChartValues.map((value, index) => {
+    const start = programChartProgress
+    programChartProgress += programChartTotal ? (value / programChartTotal) * 100 : 0
+    return `${PROGRAM_CHART_COLORS[index % PROGRAM_CHART_COLORS.length]} ${start}% ${programChartProgress}%`
+  })
+  const programChartGradient = programChartTotal
+    ? `conic-gradient(${programChartStops.join(', ')})`
+    : 'conic-gradient(#3aa7ff 0 25%, #2ec8bb 25% 54%, #f4b037 54% 96%, #f15b5b 96% 100%)'
   const liveStats = [
     { label: 'Total Programs', value: summary?.totalPrograms ?? '-', change: summary ? 'Database' : 'No data', tone: 'blue' },
     { label: 'Attendance', value: summary ? `${Number(summary.averageAttendance).toFixed(1)}%` : '-', change: summary ? 'Database' : 'No data', tone: 'green' },
     { label: 'Nominations', value: summary?.totalNominations ?? '-', change: summary ? 'Database' : 'No data', tone: 'purple' },
     { label: 'Employees', value: summary?.totalEmployees ?? '-', change: summary ? 'Database' : 'No data', tone: 'orange' },
-  ]
-
-  const liveMiniStats = [
-    { label: 'Ongoing Programs', value: countDashboardPrograms('ONGOING'), tone: 'primary', status: 'ONGOING' },
-    { label: 'Upcoming Programs', value: countDashboardPrograms('PLANNED', 'SCHEDULED'), tone: 'gold', status: 'UPCOMING' },
-    { label: 'Completed Programs', value: countDashboardPrograms('COMPLETED'), tone: 'green', status: 'COMPLETED' },
-    { label: 'Cancelled Programs', value: countDashboardPrograms('CANCELLED'), tone: 'red', status: 'CANCELLED' },
-    { label: 'Active Faculty', value: dashboard?.faculty?.values?.reduce((total, value) => total + value, 0) ?? '-', tone: 'purple' },
   ]
 
   const programItems = dashboard?.programs?.length
@@ -182,16 +294,19 @@ function MainApp() {
 
   return (
     <div className="app-shell">
-      {sidebarPinned && <button type="button" className="sidebar-backdrop" aria-label="Close navigation menu" onClick={() => setSidebarPinned(false)} />}
-      <Sidebar activeItem={activeView} onNavigate={handleNavigate} expanded={sidebarPinned || (!isMobile && sidebarHovered)} pinned={sidebarPinned} onTogglePin={() => setSidebarPinned((open) => !open)} onMouseEnter={() => { if (!isMobile) setSidebarHovered(true) }} onMouseLeave={() => setSidebarHovered(false)} />
+      {isMobile && sidebarOpen && <button type="button" className="sidebar-backdrop" aria-label="Close navigation menu" onClick={() => setSidebarOpen(false)} />}
+      <Sidebar activeItem={activeView} onNavigate={handleNavigate} expanded={isMobile && sidebarOpen} />
 
       <main className="main-panel">
-        <Header onSearch={handleSearch} onNavigate={handleNavigate} programs={dashboard?.programs || []} organizationName={branding.organizationName} wing={branding.wing} logo={branding.logo} menuOpen={sidebarPinned} onMenuToggle={() => setSidebarPinned((open) => !open)} />
+        <Header onSearch={handleSearch} onNavigate={handleNavigate} programs={dashboard?.programs || []} organizationName={branding.organizationName} wing={branding.wing} logo={branding.logo} menuOpen={sidebarOpen} onMenuToggle={() => setSidebarOpen((open) => !open)} />
 
         {activeView === 'Employees' ? (
-          <EmployeeManagement onApiState={setApiState} searchQuery={searchQuery} />
+          <EmployeeManagement onApiState={setApiState} searchQuery={searchQuery} initialEmployeeId={employeeProfileId} />
         ) : activeView === 'SBUs' ? (
-          <SbuManagement onApiState={setApiState} />
+          <>
+            <button type="button" className="settings-back-link" onClick={returnToSettings}>← Back to Settings</button>
+            <SbuManagement onApiState={setApiState} />
+          </>
         ) : activeView === 'Programs' ? (
           <ProgramsManagement onApiState={setApiState} initialStatus={programStatusFilter} />
         ) : activeView === 'Documents' ? (
@@ -201,22 +316,19 @@ function MainApp() {
         ) : activeView === 'Attendance' ? (
           <AttendanceManagement onApiState={setApiState} />
         ) : activeView === 'Settings' ? (
-          <ProgramSettingsPage />
+          <ProgramSettingsPage onNavigateToModule={navigateFromSettings} />
         ) : activeView === 'Users & Roles' ? (
-          <UsersRolesManagement />
+          <>
+            <button type="button" className="settings-back-link" onClick={returnToSettings}>← Back to Settings</button>
+            <UsersRolesManagement />
+          </>
+        ) : activeView === 'Backup & Restore' ? (
+          <>
+            <button type="button" className="settings-back-link" onClick={returnToSettings}>← Back to Settings</button>
+            <ResourceView resource={activeView} onApiState={setApiState} />
+          </>
         ) : activeView === 'Certification' ? (
-          <section className="resource-page">
-            <div className="page-heading">
-              <div>
-                <div className="section-kicker">🏅</div>
-                <h2>Certification</h2>
-                <p>Certification records and management</p>
-              </div>
-            </div>
-            <div className="panel resource-table-panel">
-              <p className="empty-table">The Certification module is not available yet.</p>
-            </div>
-          </section>
+          <CertificationManagement onApiState={setApiState} />
         ) : resourceViews.includes(activeView) ? (
           <ResourceView resource={activeView} onApiState={setApiState} />
         ) : (
@@ -239,49 +351,32 @@ function MainApp() {
           ))}
         </section>
 
-        <section className="mini-grid">
-          {liveMiniStats.map((item) => {
-            const Card = item.status ? 'button' : 'div'
-            return (
-              <Card
-                key={item.label}
-                className={`mini-card ${item.tone}${item.status ? ' mini-card-button' : ''}`}
-                {...(item.status ? {
-                  type: 'button',
-                  'aria-label': `Show ${item.label.toLowerCase()}`,
-                  onClick: () => showProgramsByStatus(item.status),
-                } : {})}
-              >
-                <div className="mini-icon" aria-hidden="true">{item.label.charAt(0)}</div>
-                <div className="mini-copy">
-                  <span>{item.label}</span>
-                  <strong>{item.value}</strong>
-                </div>
-              </Card>
-            )
-          })}
-        </section>
-
         <section className="chart-grid">
           <div className="panel donut-panel">
             <div className="panel-title">
               <span className="panel-label">Program Status</span>
             </div>
             <div className="donut-wrap">
-              <div className="donut-chart">
-                <div className="donut-inner">
+              <button
+                type="button"
+                className="donut-chart"
+                style={{ background: programChartGradient }}
+                aria-label="Click a chart segment to view programs with that status"
+                onClick={handleProgramChartClick}
+              >
+                <span className="donut-inner">
                   <strong>{summary?.totalPrograms ?? '-'}</strong>
                   <span>Programs</span>
-                </div>
-              </div>
+                </span>
+              </button>
               <ul className="legend">
-                {(dashboard?.programsChart?.labels || []).map((label, index) => (
+                {programChartLabels.map((label, index) => (
                   <li key={label}>
                     <button
                       type="button"
                       className="legend-filter"
                       aria-label={`Show ${label.toLowerCase()} programs`}
-                      onClick={() => showProgramsByStatus(['PLANNED', 'SCHEDULED', 'UPCOMING'].includes(String(label).toUpperCase()) ? 'UPCOMING' : String(label).toUpperCase())}
+                      onClick={() => showProgramsByStatus(getProgramStatusFilter(label))}
                     >
                       <span className={`legend-dot ${['blue', 'teal', 'gold', 'red'][index]}`} />
                       {label}
@@ -353,7 +448,12 @@ function MainApp() {
             <div className="panel-title">
               <span className="panel-label">Certification</span>
             </div>
-            <div className="certification-count">
+            <button
+              type="button"
+              className="certification-count"
+              onClick={openCertificationDetails}
+              aria-haspopup="dialog"
+            >
               <strong>{certificationCount ?? '-'}</strong>
               <span>
                 {certificationCount === null
@@ -362,28 +462,8 @@ function MainApp() {
                     : 'Certification count unavailable'
                   : 'people certified in completed programs'}
               </span>
-            </div>
-          </div>
-
-          <div className="panel hall-panel">
-            <div className="panel-title">
-              <span className="panel-label">Halls Utilization</span>
-            </div>
-            <div className="donut-small">
-              <div className="donut-center">
-                <strong>{dashboard?.halls?.values?.reduce((total, value) => total + value, 0) ?? '-'}</strong>
-                <span>Halls</span>
-              </div>
-            </div>
-            <div className="legend-inline">
-              {(dashboard?.halls?.labels || []).map((label, index) => (
-                <div key={label} className="legend-inline-item">
-                  <span className={`legend-dot ${['green', 'blue'][index]}`} />
-                  <span>{label}</span>
-                  <strong>{dashboard.halls.values[index]}</strong>
-                </div>
-              ))}
-            </div>
+              <small>Click to view certification details</small>
+            </button>
           </div>
 
           <div className="panel schedule-panel">
@@ -435,6 +515,89 @@ function MainApp() {
             <p className="empty-table">No announcements available.</p>
           </div>
         </section>
+
+        {certificationDetailsOpen && (
+          <div className="certification-dialog-backdrop" role="presentation">
+            <section className="certification-dialog" role="dialog" aria-modal="true" aria-labelledby="certification-dialog-title">
+              <header className="certification-dialog-header">
+                <div>
+                  <h2 id="certification-dialog-title">Certification details</h2>
+                  <p>Employees marked Present in completed certification programs</p>
+                </div>
+                <button type="button" className="certification-dialog-close" onClick={() => setCertificationDetailsOpen(false)} aria-label="Close certification details">×</button>
+              </header>
+
+              {certificationDetailsLoading && <p className="certification-dialog-message" role="status">Loading certification details...</p>}
+              {certificationDetailsError && <p className="certification-dialog-message error" role="alert">{certificationDetailsError}</p>}
+
+              {certificationDetails && !certificationDetailsLoading && (
+                <>
+                  <div className="certification-dialog-total">
+                    <strong>{certificationDetails.totalCertifiedEmployees}</strong>
+                    <span>unique certified employees</span>
+                  </div>
+                  {certificationDetails.programs.length ? (
+                    <>
+                      <label className="certification-dialog-select">
+                        <span>Select certification</span>
+                        <select
+                          value={selectedCertificationProgramId}
+                          onChange={(event) => setSelectedCertificationProgramId(event.target.value)}
+                        >
+                          {certificationDetails.programs.map((program) => (
+                            <option key={program.certificationName} value={program.certificationName}>
+                              {program.certificationName}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      {selectedCertificationProgram && (
+                        <>
+                          <div className="certification-program-summary">
+                            <div>
+                              <span>Certification</span>
+                              <strong>{selectedCertificationProgram.certificationName}</strong>
+                            </div>
+                            <div>
+                              <span>Certified employees</span>
+                              <strong>{selectedCertificationProgram.certifiedCount}</strong>
+                            </div>
+                          </div>
+
+                          <div className="employee-table-wrap certification-employee-table-wrap">
+                            <table className="employee-table certification-employee-table">
+                              <thead>
+                                <tr>
+                                  <th>Employee ID</th>
+                                  <th>Employee name</th>
+                                  <th>SBU</th>
+                                  <th>Unit</th>
+                                  <th>Year certified</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {selectedCertificationProgram.employees.map((employee) => (
+                                  <tr key={employee.employeeId}>
+                                    <td>{employee.employeeId}</td>
+                                    <td>{employee.employeeName}</td>
+                                    <td>{employee.sbu || '—'}</td>
+                                    <td>{employee.unit || '—'}</td>
+                                    <td>{employee.yearsCertified?.length ? employee.yearsCertified.join(', ') : '—'}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </>
+                      )}
+                    </>
+                  ) : <p className="certification-dialog-message">No employees are recorded as certified in completed certification programs.</p>}
+                </>
+              )}
+            </section>
+          </div>
+        )}
 
         <footer className="footer-bar">
           <div className="footer-brand"><span className="footer-mark">BEL</span> <span>{branding.wing} Training Management System</span></div>

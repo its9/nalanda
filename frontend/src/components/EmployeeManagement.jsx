@@ -1,20 +1,28 @@
 // React UI for employee management; owns the view interactions and calls shared API helpers as needed.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { createEmployee, deleteEmployee, exportEmployees, getEmployeeOptions, getEmployees, getEmployeeTrainingHistory, searchEmployees, updateEmployee, uploadEmployees } from '../api/dashboardApi'
+import { createPortal } from 'react-dom'
+import { createEmployee, deleteEmployee, exportEmployees, getEmployee, getEmployeeNominations, getEmployeeOptions, getEmployees, getEmployeeTrainingHistory, searchEmployees, updateEmployee, uploadEmployees } from '../api/dashboardApi'
 import ConfirmDialog from './ConfirmDialog'
 
-function EmployeeManagement({ onApiState, searchQuery = '' }) {
+function displayGender(gender) {
+  return gender
+    ? gender.toLowerCase().split('_').map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(' ')
+    : '-'
+}
+
+function EmployeeManagement({ onApiState, searchQuery = '', initialEmployeeId = '' }) {
   const [employees, setEmployees] = useState([])
   const [employeeOptions, setEmployeeOptions] = useState({ units: [], sbus: {} })
-  const [filters, setFilters] = useState({ sbu: '', unit: '', designation: '', status: '', search: '' })
+  const [filters, setFilters] = useState({ sbu: '', unit: '', designation: '', gender: '', search: '' })
   const [selected, setSelected] = useState(null)
-  const [employeeDetailsCollapsed, setEmployeeDetailsCollapsed] = useState(false)
   const [designationSummaryCollapsed, setDesignationSummaryCollapsed] = useState(false)
   const [employeePage, setEmployeePage] = useState(1)
   const [employeePageSizeInput, setEmployeePageSizeInput] = useState('20')
   const [detailTab, setDetailTab] = useState('profile')
   const [trainingHistoryResult, setTrainingHistoryResult] = useState(null)
   const [trainingHistoryRefresh, setTrainingHistoryRefresh] = useState(0)
+  const [nominationHistoryResult, setNominationHistoryResult] = useState(null)
+  const [employeeProfileError, setEmployeeProfileError] = useState('')
   const [showForm, setShowForm] = useState(false)
   const [editingEmployee, setEditingEmployee] = useState(null)
   const [formError, setFormError] = useState('')
@@ -25,13 +33,21 @@ function EmployeeManagement({ onApiState, searchQuery = '' }) {
   const [designationError, setDesignationError] = useState('')
   const [designationRefresh, setDesignationRefresh] = useState(0)
   const importInput = useRef(null)
-  const [form, setForm] = useState({ employeeId: '', name: '', sbuCode: '', unit: '', belEmail: '', personalEmail: '', phone: '', internalPhone: '', designation: '', joiningDate: '', status: 'ACTIVE' })
+  const [form, setForm] = useState({ employeeId: '', name: '', sbuCode: '', unit: '', belEmail: '', personalEmail: '', phone: '', internalPhone: '', designation: '', joiningDate: '', gender: 'NOT_PREFERRED' })
   const selectedEmployeeId = selected?.employeeId
   const trainingHistoryKey = selectedEmployeeId ? `${selectedEmployeeId}:${trainingHistoryRefresh}` : ''
   const currentTrainingHistory = trainingHistoryResult?.key === trainingHistoryKey ? trainingHistoryResult : null
   const trainingHistory = currentTrainingHistory?.items || []
   const trainingHistoryError = currentTrainingHistory?.error || ''
   const trainingHistoryLoading = detailTab === 'training' && !!selectedEmployeeId && !currentTrainingHistory
+  const nominationHistoryKey = trainingHistoryKey
+  const currentNominationHistory = nominationHistoryResult?.key === nominationHistoryKey ? nominationHistoryResult : null
+  const nominationHistory = currentNominationHistory?.items || []
+  const nominationHistoryError = currentNominationHistory?.error || ''
+  const nominationHistoryLoading = detailTab === 'training' && !!selectedEmployeeId && !currentNominationHistory
+  const attendedPrograms = [...new Map(trainingHistory
+    .filter((record) => String(record.status).toUpperCase() === 'PRESENT')
+    .map((record) => [String(record.programId), record])).values()]
 
   useEffect(() => {
     setEmployeePage(1)
@@ -51,6 +67,28 @@ function EmployeeManagement({ onApiState, searchQuery = '' }) {
   }, [onApiState, searchQuery])
 
   useEffect(() => {
+    if (!initialEmployeeId) {
+      setSelected(null)
+      setEmployeeProfileError('')
+      return undefined
+    }
+
+    let active = true
+    getEmployee(initialEmployeeId)
+      .then((employee) => {
+        if (!active) return
+        setSelected(employee)
+        setDetailTab('training')
+        setEmployeeProfileError('')
+      })
+      .catch((error) => {
+        if (active) setEmployeeProfileError(error.message)
+      })
+
+    return () => { active = false }
+  }, [initialEmployeeId])
+
+  useEffect(() => {
     getEmployeeOptions().then(setEmployeeOptions).catch(() => {})
   }, [])
 
@@ -67,6 +105,13 @@ function EmployeeManagement({ onApiState, searchQuery = '' }) {
       })
       .catch((error) => {
         if (active) setTrainingHistoryResult({ key: requestKey, items: [], error: error.message })
+      })
+    getEmployeeNominations(selectedEmployeeId)
+      .then((response) => {
+        if (active) setNominationHistoryResult({ key: requestKey, items: response.items || [], error: '' })
+      })
+      .catch((error) => {
+        if (active) setNominationHistoryResult({ key: requestKey, items: [], error: error.message })
       })
 
     return () => { active = false }
@@ -131,7 +176,7 @@ function EmployeeManagement({ onApiState, searchQuery = '' }) {
     (!filters.sbu || employee.sbu === filters.sbu) &&
     (!filters.unit || employee.unit === filters.unit) &&
     (!filters.designation || employee.designation?.trim().toUpperCase() === filters.designation) &&
-    (!filters.status || String(employee.status || '').toUpperCase().replace(/[\s-]+/g, '_') === filters.status) &&
+    (!filters.gender || String(employee.gender || 'NOT_PREFERRED').toUpperCase() === filters.gender) &&
     (!filters.search || [
       employee.name,
       employee.employeeId,
@@ -163,8 +208,9 @@ function EmployeeManagement({ onApiState, searchQuery = '' }) {
   const designations = [...new Set(designationSourceEmployees
     .map((employee) => employee.designation?.trim().toUpperCase())
     .filter(Boolean))].sort()
-  const activeCount = employees.filter((employee) => employee.status !== 'On Leave').length
-  const leaveCount = employees.filter((employee) => employee.status === 'On Leave').length
+  const maleCount = employees.filter((employee) => String(employee.gender).toUpperCase() === 'MALE').length
+  const femaleCount = employees.filter((employee) => String(employee.gender).toUpperCase() === 'FEMALE').length
+  const notPreferredCount = employees.filter((employee) => String(employee.gender).toUpperCase() === 'NOT_PREFERRED').length
   const now = new Date()
   const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
   const newJoineesThisMonth = employees.filter((employee) => employee.joiningDate?.slice(0, 7) === currentMonth).length
@@ -191,16 +237,17 @@ function EmployeeManagement({ onApiState, searchQuery = '' }) {
       return
     }
     try {
+      const employeeData = { ...form, status: editingEmployee?.status || 'ACTIVE' }
       const employee = editingEmployee
-        ? await updateEmployee(editingEmployee.employeeId, form)
-        : await createEmployee(form)
+        ? await updateEmployee(editingEmployee.employeeId, employeeData)
+        : await createEmployee(employeeData)
       setEmployees((current) => editingEmployee
         ? current.map((item) => item.employeeId === editingEmployee.employeeId ? employee : item)
         : [...current, employee])
       setDesignationLoading(true)
       setDesignationRefresh((current) => current + 1)
       setSelected(employee)
-      setForm({ employeeId: '', name: '', sbuCode: '', unit: '', belEmail: '', personalEmail: '', phone: '', internalPhone: '', designation: '', joiningDate: '', status: 'ACTIVE' })
+      setForm({ employeeId: '', name: '', sbuCode: '', unit: '', belEmail: '', personalEmail: '', phone: '', internalPhone: '', designation: '', joiningDate: '', gender: 'NOT_PREFERRED' })
       setEditingEmployee(null)
       setShowForm(false)
     } catch (error) {
@@ -266,7 +313,7 @@ function EmployeeManagement({ onApiState, searchQuery = '' }) {
       internalPhone: selected.internalPhone || '',
       designation: selected.designation?.toUpperCase() || '',
       joiningDate: selected.joiningDate || '',
-      status: selected.status || 'ACTIVE',
+      gender: selected.gender || 'NOT_PREFERRED',
     })
     setFormError('')
     setShowForm(true)
@@ -293,14 +340,15 @@ function EmployeeManagement({ onApiState, searchQuery = '' }) {
           <button type="button" className="action-secondary" onClick={handleExport}>▣ Export</button>
         </div>
       </div>
+      {employeeProfileError && <p className="form-error" role="alert">{employeeProfileError}</p>}
 
       {importMessage && <p className="form-error">{importMessage}</p>}
 
-      {showForm && (
-        <div className="employee-modal-backdrop" role="presentation">
-          <form className="employee-modal" onSubmit={submitEmployee}>
+      {showForm && createPortal(
+        <div className="employee-modal-backdrop employee-form-modal-backdrop" role="presentation">
+          <form className="employee-modal employee-form-modal" onSubmit={submitEmployee} role="dialog" aria-modal="true" aria-labelledby="employee-form-title">
             <div className="panel-title">
-              <span className="panel-label">{editingEmployee ? 'Edit Employee' : 'Add Employee'}</span>
+              <span id="employee-form-title" className="panel-label">{editingEmployee ? 'Edit Employee' : 'Add Employee'}</span>
               <button type="button" className="close-detail" onClick={() => { setShowForm(false); setEditingEmployee(null) }}>×</button>
             </div>
             <label><span>Employee ID <span className="required-mark" aria-hidden="true">*</span></span><input required inputMode="numeric" pattern="[0-9]+" title="Use digits only" maxLength="20" aria-invalid={Boolean(duplicateEmployee)} aria-describedby={duplicateEmployee ? 'employee-id-warning' : undefined} value={form.employeeId} onChange={(event) => { setFormError(''); setForm({ ...form, employeeId: event.target.value.replace(/\D/g, '') }) }} />
@@ -357,19 +405,21 @@ function EmployeeManagement({ onApiState, searchQuery = '' }) {
             </label>
             <div className="employee-modal-row">
               <label>Joining Date<input type="date" value={form.joiningDate} onChange={(event) => setForm({ ...form, joiningDate: event.target.value })} /></label>
-              <label>Status<select value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value })}><option value="ACTIVE">Active</option><option value="ON_LEAVE">On Leave</option><option value="INACTIVE">Inactive</option></select></label>
+              <label>Gender<select required value={form.gender} onChange={(event) => setForm({ ...form, gender: event.target.value })}><option value="MALE">Male</option><option value="FEMALE">Female</option><option value="NOT_PREFERRED">Not Preferred</option></select></label>
             </div>
             {formError && <p className="form-error">{formError}</p>}
             <button type="submit" className="action-primary">{editingEmployee ? 'Update Employee' : 'Save Employee'}</button>
           </form>
-        </div>
+        </div>,
+        document.body,
       )}
 
       <div className="employee-stat-grid">
         <EmployeeStat label="Total Employees" value={employees.length} note="From database" tone="blue" />
         <EmployeeStat label="By SBU" value={sbus.length} note="SBUs" tone="navy" />
-        <EmployeeStat label="Active Employees" value={activeCount} note="Current records" tone="green" />
-        <EmployeeStat label="On Leave" value={leaveCount} note="Current records" tone="red" />
+        <EmployeeStat label="Male Employees" value={maleCount} note="By gender" tone="green" />
+        <EmployeeStat label="Female Employees" value={femaleCount} note="By gender" tone="red" />
+        <EmployeeStat label="Not Preferred" value={notPreferredCount} note="By gender" tone="navy" />
         <EmployeeStat label="New Joinees (This Month)" value={newJoineesThisMonth} note="Based on joining date" tone="orange" />
       </div>
 
@@ -377,12 +427,12 @@ function EmployeeManagement({ onApiState, searchQuery = '' }) {
         <label>Unit<select value={filters.unit} onChange={(event) => setFilters({ ...filters, unit: event.target.value, sbu: '' })}><option value="">All Units</option>{units.map((item) => <option key={item}>{item}</option>)}</select></label>
         <label>SBU<select disabled={!filters.unit} value={filters.sbu} onChange={(event) => setFilters({ ...filters, sbu: event.target.value })}><option value="">{filters.unit ? 'All SBUs' : 'Select a Unit first'}</option>{filterSbus.map((item) => <option key={item}>{item}</option>)}</select></label>
         <label>Designation<select value={filters.designation} onChange={(event) => setFilters({ ...filters, designation: event.target.value })}><option value="">All Designations</option>{designations.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
-        <label>Status<select value={filters.status} onChange={(event) => setFilters({ ...filters, status: event.target.value })}><option value="">All Status</option><option value="ACTIVE">Active</option><option value="ON_LEAVE">On Leave</option><option value="INACTIVE">Inactive</option></select></label>
+        <label>Gender<select value={filters.gender} onChange={(event) => setFilters({ ...filters, gender: event.target.value })}><option value="">All Genders</option><option value="MALE">Male</option><option value="FEMALE">Female</option><option value="NOT_PREFERRED">Not Preferred</option></select></label>
         <input className="employee-search" placeholder="⌕  Search by name, employee ID, SBU..." aria-label="Search employees" value={filters.search} onChange={(event) => setFilters({ ...filters, search: event.target.value })} />
-        <button type="button" className="filter-reset" onClick={() => setFilters({ sbu: '', unit: '', designation: '', status: '', search: '' })}>Reset</button>
+        <button type="button" className="filter-reset" onClick={() => setFilters({ sbu: '', unit: '', designation: '', gender: '', search: '' })}>Reset</button>
       </div>
 
-      <div className={`employee-content-grid${selected ? '' : ' employee-content-grid-empty'}`}>
+      <div className="employee-content-grid employee-content-grid-empty">
         <div className="panel employee-list-panel">
           <div className="panel-title employee-list-heading">
             <span className="panel-label">▣ &nbsp; Employee List</span>
@@ -415,31 +465,21 @@ function EmployeeManagement({ onApiState, searchQuery = '' }) {
           </div>
           <div className="employee-table-wrap">
             <table className="employee-table">
-              <thead><tr><th>Sl.No</th><th>Employee ID</th><th>Name</th><th>SBU</th><th>Unit</th><th>Designation</th><th>BEL Email</th><th>Personal Email</th><th>Phone</th><th>Internal Phone</th><th>Status</th></tr></thead>
-              <tbody>{paginatedEmployees.length ? paginatedEmployees.map((employee, index) => <tr key={employee.employeeId} onClick={() => { setSelected(employee); setEmployeeDetailsCollapsed(false) }}><td>{(currentEmployeePage - 1) * employeePageSize + index + 1}</td><td>{employee.employeeId}</td><td><span className="employee-avatar">{employee.name.charAt(0)}</span>{employee.name}</td><td>{employee.sbu || '-'}</td><td>{employee.unit}</td><td>{employee.designation || '-'}</td><td>{employee.belEmail || employee.email || '-'}</td><td>{employee.personalEmail || '-'}</td><td>{employee.phone || '-'}</td><td>{employee.internalPhone || '-'}</td><td><span className={`employee-status ${employee.status === 'On Leave' ? 'leave' : ''}`}>{employee.status || '-'}</span></td></tr>) : <tr><td colSpan="11" className="empty-table">No employees found in the database.</td></tr>}</tbody>
+              <thead><tr><th>Sl.No</th><th>Employee ID</th><th>Name</th><th>SBU</th><th>Unit</th><th>Designation</th><th>Gender</th><th>BEL Email</th><th>Personal Email</th><th>Phone</th><th>Internal Phone</th></tr></thead>
+              <tbody>{paginatedEmployees.length ? paginatedEmployees.map((employee, index) => <tr key={employee.employeeId} onClick={() => setSelected(employee)}><td>{(currentEmployeePage - 1) * employeePageSize + index + 1}</td><td>{employee.employeeId}</td><td><span className="employee-avatar">{employee.name.charAt(0)}</span>{employee.name}</td><td>{employee.sbu || '-'}</td><td>{employee.unit}</td><td>{employee.designation || '-'}</td><td>{displayGender(employee.gender)}</td><td>{employee.belEmail || employee.email || '-'}</td><td>{employee.personalEmail || '-'}</td><td>{employee.phone || '-'}</td><td>{employee.internalPhone || '-'}</td></tr>) : <tr><td colSpan="11" className="empty-table">No employees found in the database.</td></tr>}</tbody>
             </table>
           </div>
         </div>
 
-        {selected && <aside className="panel employee-detail-panel">
-          <div className="panel-title">
-            <span className="panel-label">♟ &nbsp; Employee Details</span>
-            <div className="employee-detail-heading-actions">
-              <button
-                type="button"
-                className="employee-collapse-toggle"
-                aria-expanded={!employeeDetailsCollapsed}
-                aria-controls="employee-detail-content"
-                aria-label={employeeDetailsCollapsed ? 'Expand employee details' : 'Collapse employee details'}
-                onClick={() => setEmployeeDetailsCollapsed((collapsed) => !collapsed)}
-              >
-                {employeeDetailsCollapsed ? '⌄' : '⌃'}
-              </button>
-              <button type="button" className="close-detail" aria-label="Close employee details" onClick={() => setSelected(null)}>×</button>
-            </div>
-          </div>
-          {!employeeDetailsCollapsed && <div id="employee-detail-content">
-            <div className="detail-identity"><div className="detail-avatar">{selected?.name?.charAt(0) || '-'}</div><div><h3>{selected?.name || 'No employee selected'}</h3><p>{selected?.employeeId || '-'}</p><p>{selected ? `${selected.designation || '-'} - ${selected.sbu || '-'}` : 'Select a database record'}</p>{selected && <span className="employee-status">{selected.status || '-'}</span>}</div></div>
+        {selected && !showForm && createPortal(
+          <div className="employee-detail-modal-backdrop" role="presentation">
+            <aside className="panel employee-detail-panel employee-detail-modal" role="dialog" aria-modal="true" aria-labelledby="employee-detail-title">
+              <div className="panel-title">
+                <span id="employee-detail-title" className="panel-label">♟ &nbsp; Employee Details</span>
+                <button type="button" className="close-detail" aria-label="Close employee details" onClick={() => setSelected(null)}>×</button>
+              </div>
+              <div id="employee-detail-content">
+            <div className="detail-identity"><div className="detail-avatar">{selected?.name?.charAt(0) || '-'}</div><div><h3>{selected?.name || 'No employee selected'}</h3><p>{selected?.employeeId || '-'}</p><p>{selected ? `${selected.designation || '-'} - ${selected.sbu || '-'}` : 'Select a database record'}</p><p>Gender: {displayGender(selected?.gender)}</p></div></div>
             <div className="detail-tabs">
               <button type="button" className={detailTab === 'profile' ? 'active' : ''} onClick={() => setDetailTab('profile')}>♟ Profile</button>
               <button type="button" className={detailTab === 'training' ? 'active' : ''} onClick={() => setDetailTab('training')}>▣ Training History</button>
@@ -452,14 +492,27 @@ function EmployeeManagement({ onApiState, searchQuery = '' }) {
                 <DetailField label="SBU" value={selected?.sbu || '-'} />
                 <DetailField label="Unit" value={selected?.unit || '-'} />
                 <DetailField label="Designation" value={selected?.designation || '-'} />
+                <DetailField label="Gender" value={displayGender(selected?.gender)} />
                 <DetailField label="BEL Email" value={selected?.belEmail || selected?.email || '-'} />
                 <DetailField label="Personal Email" value={selected?.personalEmail || '-'} />
                 <DetailField label="Internal Phone" value={selected?.internalPhone || '-'} />
               </dl>
             ) : detailTab === 'training' ? (
               <div className="employee-training-history">
+                <dl className="detail-fields">
+                  <DetailField label="Employee ID" value={selected?.employeeId || '-'} />
+                  <DetailField label="Name" value={selected?.name || '-'} />
+                  <DetailField label="SBU" value={selected?.sbu || '-'} />
+                  <DetailField label="Unit" value={selected?.unit || '-'} />
+                  <DetailField label="Designation" value={selected?.designation || '-'} />
+                  <DetailField label="Gender" value={displayGender(selected?.gender)} />
+                  <DetailField label="BEL Email" value={selected?.belEmail || selected?.email || '-'} />
+                  <DetailField label="Personal Email" value={selected?.personalEmail || '-'} />
+                  <DetailField label="Phone" value={selected?.phone || '-'} />
+                  <DetailField label="Internal Phone" value={selected?.internalPhone || '-'} />
+                </dl>
                 <div className="training-history-heading">
-                  <strong>Training History</strong>
+                  <strong>Programs Attended ({attendedPrograms.length})</strong>
                   <button
                     type="button"
                     className="action-secondary"
@@ -471,15 +524,35 @@ function EmployeeManagement({ onApiState, searchQuery = '' }) {
                 </div>
                 {trainingHistoryLoading && <p className="empty-table">Loading training history...</p>}
                 {trainingHistoryError && <p className="form-error" role="alert">{trainingHistoryError}</p>}
-                {!trainingHistoryLoading && !trainingHistoryError && !trainingHistory.length && (
-                  <p className="empty-table">No training history found for this employee.</p>
+                {!trainingHistoryLoading && !trainingHistoryError && !attendedPrograms.length && (
+                  <p className="empty-table">No attended programs found for this employee.</p>
                 )}
-                {!!trainingHistory.length && (
+                {!!attendedPrograms.length && (
                   <ul className="training-history-list">
-                    {trainingHistory.map((record) => (
+                    {attendedPrograms.map((record) => (
                       <li key={record.id}>
                         <strong>{record.programName || 'Training Program'}</strong>
                         <span>{record.date || 'Date not recorded'}</span>
+                        <span className="training-history-status">Attended</span>
+                        {record.remarks && <p>{record.remarks}</p>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="training-history-heading">
+                  <strong>Programs Nominated ({nominationHistory.length})</strong>
+                </div>
+                {nominationHistoryLoading && <p className="empty-table">Loading nomination history...</p>}
+                {nominationHistoryError && <p className="form-error" role="alert">{nominationHistoryError}</p>}
+                {!nominationHistoryLoading && !nominationHistoryError && !nominationHistory.length && (
+                  <p className="empty-table">No nominations found for this employee.</p>
+                )}
+                {!!nominationHistory.length && (
+                  <ul className="training-history-list">
+                    {nominationHistory.map((record) => (
+                      <li key={record.id}>
+                        <strong>{record.programName || 'Training Program'}</strong>
+                        <span>{record.nominationDate || 'Date not recorded'}</span>
                         <span className="training-history-status">{record.status || 'Status not recorded'}</span>
                         {record.remarks && <p>{record.remarks}</p>}
                       </li>
@@ -489,8 +562,11 @@ function EmployeeManagement({ onApiState, searchQuery = '' }) {
               </div>
             ) : null}
             <div className="employee-detail-actions"><button type="button" className="full-profile" onClick={openEditForm} disabled={!selected}>✎ Edit Employee Details</button><button type="button" className="delete-action" onClick={handleDelete} disabled={!selected}>Delete Employee</button></div>
-          </div>}
-        </aside>}
+              </div>
+            </aside>
+          </div>,
+          document.body,
+        )}
       </div>
 
       <div className="employee-bottom-grid">

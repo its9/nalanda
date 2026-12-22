@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.sql.Date;
 
 import org.springframework.stereotype.Repository;
 
@@ -22,6 +23,7 @@ public class EmployeesRepository {
     public EmployeesRepository(JpaNativeQuery jdbc) {
         this.jdbc = jdbc;
         ensureJoiningDateColumn();
+        ensureGenderColumn();
     }
 
     private void ensureJoiningDateColumn() {
@@ -31,6 +33,16 @@ public class EmployeesRepository {
                 """, Integer.class);
         if (columns != null && columns == 0) {
             jdbc.execute("ALTER TABLE employees ADD COLUMN joining_date DATE NULL");
+        }
+    }
+
+    private void ensureGenderColumn() {
+        Integer columns = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM information_schema.columns
+                WHERE table_schema = DATABASE() AND table_name = 'employees' AND column_name = 'gender'
+                """, Integer.class);
+        if (columns != null && columns == 0) {
+            jdbc.execute("ALTER TABLE employees ADD COLUMN gender VARCHAR(20) NOT NULL DEFAULT 'NOT_PREFERRED'");
         }
     }
 
@@ -101,6 +113,21 @@ public class EmployeesRepository {
         return jdbc.query(sql.toString(), this::map, args.toArray());
     }
 
+    public List<EmployeeNominationHistoryItem> nominations(String employeeId) {
+        return jdbc.query("""
+                SELECT n.id, n.program_id, p.program_name, n.status, n.nomination_date, n.remarks
+                FROM nominations n
+                JOIN programs p ON p.id = n.program_id
+                WHERE n.employee_id = ?
+                ORDER BY n.nomination_date DESC, n.id DESC
+                """, (result, row) -> {
+            Date nominationDate = result.getDate("nomination_date");
+            return new EmployeeNominationHistoryItem(result.getLong("id"), result.getLong("program_id"),
+                    result.getString("program_name"), result.getString("status"),
+                    nominationDate == null ? null : nominationDate.toLocalDate(), result.getString("remarks"));
+        }, employeeId);
+    }
+
     public EmployeeOptionsResponse options() {
         List<EmployeeOption> units = jdbc.query(
                 "SELECT unit_code, unit_name FROM units WHERE status = 'ACTIVE' ORDER BY unit_name",
@@ -119,11 +146,11 @@ public class EmployeesRepository {
     public EmployeeResponse create(EmployeeRequest request) {
         Long unitId = findUnitId(request.unit());
         Long sbuId = findSbuId(request.sbuCode(), unitId);
-        jdbc.update("INSERT INTO employees (employee_number, employee_name, sbu_id, designation, bel_email, personal_email, phone, internal_phone_number, joining_date, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        jdbc.update("INSERT INTO employees (employee_number, employee_name, sbu_id, designation, bel_email, personal_email, phone, internal_phone_number, joining_date, status, gender) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 request.employeeId(), request.name(), sbuId,
                 request.designation(), request.belEmail(), request.personalEmail(),
                 request.phone(), request.internalPhone(), request.joiningDate(),
-                request.status() == null ? "ACTIVE" : request.status());
+                request.status() == null ? "ACTIVE" : request.status(), request.gender());
         return findByEmployeeId(request.employeeId()).orElseThrow();
     }
 
@@ -131,12 +158,12 @@ public class EmployeesRepository {
         findByEmployeeId(currentEmployeeId).orElseThrow();
         Long unitId = findUnitId(request.unit());
         Long sbuId = findSbuId(request.sbuCode(), unitId);
-        jdbc.update("UPDATE employees SET employee_number = ?, employee_name = ?, sbu_id = ?, designation = ?, bel_email = ?, personal_email = ?, phone = ?, internal_phone_number = ?, joining_date = ?, status = ? WHERE employee_number = ?",
+        jdbc.update("UPDATE employees SET employee_number = ?, employee_name = ?, sbu_id = ?, designation = ?, bel_email = ?, personal_email = ?, phone = ?, internal_phone_number = ?, joining_date = ?, status = ?, gender = ? WHERE employee_number = ?",
             request.employeeId(), request.name(), sbuId,
             request.designation(), request.belEmail(), request.personalEmail(),
             request.phone(), request.internalPhone(),
             request.joiningDate(),
-            request.status() == null ? "ACTIVE" : request.status(), currentEmployeeId);
+            request.status() == null ? "ACTIVE" : request.status(), request.gender(), currentEmployeeId);
         return findByEmployeeId(request.employeeId()).orElseThrow();
     }
 
@@ -149,10 +176,11 @@ public class EmployeesRepository {
     }
 
     public byte[] export() {
-        StringBuilder csv = new StringBuilder("employeeId,name,sbu,unit,belEmail,personalEmail,phone,internalPhone,designation,joiningDate,status\n");
+        StringBuilder csv = new StringBuilder("employeeId,name,sbu,unit,belEmail,personalEmail,phone,internalPhone,designation,joiningDate,gender,status\n");
         list(null, null).forEach(employee -> csv.append(row(employee.employeeId(), employee.name(), employee.sbu(),
             employee.unit(), employee.belEmail(), employee.personalEmail(), employee.phone(), employee.internalPhone(), employee.designation(),
-                employee.joiningDate() == null ? "" : employee.joiningDate().toString(), employee.status())));
+                employee.joiningDate() == null ? "" : employee.joiningDate().toString(), employee.gender(),
+                employee.status())));
         return csv.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
     }
 
@@ -173,7 +201,7 @@ public class EmployeesRepository {
     private String selectSql() {
         return "SELECT e.employee_number AS employee_code, e.employee_name AS name, s.sbu_name AS sbu, "
                 + "s.sbu_code, e.bel_email, e.personal_email, e.phone, e.internal_phone_number, "
-                + "e.designation, e.joining_date, e.status, u.unit_code, u.unit_name "
+                + "e.designation, e.joining_date, e.status, e.gender, u.unit_code, u.unit_name "
                 + "FROM employees e JOIN sbu s ON s.id = e.sbu_id JOIN units u ON u.id = s.unit_id";
     }
 
@@ -183,7 +211,8 @@ public class EmployeesRepository {
                 result.getString("sbu"), result.getString("sbu_code"), result.getString("unit_name"),
                 result.getString("bel_email"), result.getString("personal_email"),
                 result.getString("phone"), result.getString("internal_phone_number"), result.getString("designation"),
-            joiningDate == null ? null : joiningDate.toLocalDate(), result.getString("status"));
+            joiningDate == null ? null : joiningDate.toLocalDate(), result.getString("status"),
+                result.getString("gender"));
     }
 
     private String row(String... values) {

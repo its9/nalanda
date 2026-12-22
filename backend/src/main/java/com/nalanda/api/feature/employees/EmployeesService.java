@@ -193,7 +193,8 @@ public class EmployeesService {
                         value(row, columns, "internalphone", formatter),
                         value(row, columns, "designation", formatter),
                         joiningDate(row, columns, formatter),
-                        value(row, columns, "status", formatter));
+                        value(row, columns, "status", formatter),
+                        value(row, columns, "gender", formatter));
                 if (importEmployee(employee, rowIndex + 1, duplicateEmployeeIds)) imported++;
             }
         }
@@ -224,7 +225,8 @@ public class EmployeesService {
                     value(row, columns, "internalphone"),
                     value(row, columns, "designation"),
                     joiningDate,
-                    value(row, columns, "status"));
+                    value(row, columns, "status"),
+                    value(row, columns, "gender"));
             if (importEmployee(employee, rowIndex + 1, duplicateEmployeeIds)) imported++;
         }
         return imported;
@@ -258,7 +260,8 @@ public class EmployeesService {
                 row.internalPhone(),
                 row.designation(),
                 row.joiningDate(),
-                defaultStatus(row.status()));
+                defaultStatus(row.status()),
+                row.gender());
         var violations = validator.validate(request);
         if (!violations.isEmpty()) {
             String errors = violations.stream()
@@ -407,7 +410,8 @@ public class EmployeesService {
             String internalPhone,
             String designation,
             LocalDate joiningDate,
-            String status) {
+            String status,
+            String gender) {
     }
 
     public byte[] export() {
@@ -415,7 +419,7 @@ public class EmployeesService {
     }
 
     public byte[] template() {
-        return "employeeId,name,sbu,unit,belEmail,personalEmail,phone,internalPhone,designation,joiningDate,status\n"
+        return "employeeId,name,sbu,unit,belEmail,personalEmail,phone,internalPhone,designation,joiningDate,gender,status\n"
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8);
     }
 
@@ -424,9 +428,10 @@ public class EmployeesService {
         return new EmployeeListResponse(List.of(), 0);
     }
 
-    public EmployeeListResponse nominations(String employeeId) {
+    public EmployeeNominationHistoryResponse nominations(String employeeId) {
         get(employeeId);
-        return new EmployeeListResponse(List.of(), 0);
+        List<EmployeeNominationHistoryItem> items = repository.nominations(employeeId);
+        return new EmployeeNominationHistoryResponse(items, items.size());
     }
 
     public EmployeeListResponse attendance(String employeeId) {

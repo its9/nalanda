@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -71,10 +72,21 @@ public class ProgramsService {
     public Map<String, Object> reportData(Long id) {
         ProgramResponse program = get(id);
         ProgramCalculationResponse calculation = calculations(id);
-        return Map.of("id", program.id(), "code", program.code(), "name", program.name(),
-                "status", program.status(), "unit", program.unit(), "nominated", calculation.nominated(),
-                "present", calculation.present(), "absent", calculation.absent(),
-                "mandays", calculation.mandays(), "trainingHours", calculation.trainingHours());
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("id", program.id());
+        data.put("code", program.code());
+        data.put("name", program.name());
+        data.put("status", program.status());
+        data.put("unit", program.unit());
+        data.put("programDays", calculation.programDays());
+        data.put("hoursPerDay", calculation.hoursPerDay());
+        data.put("nominated", calculation.nominated());
+        data.put("present", calculation.present());
+        data.put("absent", calculation.absent());
+        data.put("attendancePercentage", calculation.attendancePercentage());
+        data.put("mandays", calculation.mandays());
+        data.put("trainingHours", calculation.trainingHours());
+        return data;
     }
 
     public long reportCount() {

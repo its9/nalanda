@@ -2,6 +2,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { getAttendance, getNominatedAttendance, getNominatedProgramAttendance, getPrograms, saveAttendance } from '../api/dashboardApi'
 
+function getLastAttendanceDate(program) {
+  if (!program?.endDate) return null
+  const date = new Date(`${program.endDate}T00:00:00Z`)
+  if (date.getUTCDay() === 0) date.setUTCDate(date.getUTCDate() - 1)
+  return date.toISOString().slice(0, 10)
+}
+
 function getAttendanceAvailability(program, date, today) {
   if (!program) return { canMark: false, message: 'Program schedule is unavailable.' }
 
@@ -15,23 +22,18 @@ function getAttendanceAvailability(program, date, today) {
   if (status === 'UPCOMING' || status === 'SCHEDULED') {
     return { canMark: false, message: 'Attendance can be marked after the program starts.' }
   }
-  if (!program.startDate || !program.endDate || !Number(program.programDays)) {
+  const lastAttendanceDate = program.finalAttendanceDate
+  if (!program.startDate || !lastAttendanceDate || !Number(program.programDays)) {
     return { canMark: false, message: 'This program does not have a scheduled attendance period.' }
-  }
-  if (today < program.startDate) {
-    return { canMark: false, message: 'Attendance can be marked after the program starts.' }
   }
   if (!['ONGOING', 'COMPLETED'].includes(status)) {
     return { canMark: false, message: 'Attendance is available only for ongoing or completed programs.' }
   }
-  if (date < program.startDate || date > program.endDate) {
-    return { canMark: false, message: 'Select a date within the program schedule.' }
+  if (today < lastAttendanceDate) {
+    return { canMark: false, message: 'Attendance can be marked only on the final scheduled program day.' }
   }
-  if (date > today) {
-    return { canMark: false, message: 'Attendance can be marked only on a program day that has started.' }
-  }
-  if (new Date(`${date}T00:00:00Z`).getUTCDay() === 0) {
-    return { canMark: false, message: 'Sunday is not a scheduled program day.' }
+  if (date !== lastAttendanceDate) {
+    return { canMark: false, message: `Attendance can be marked only for the final scheduled program day (${lastAttendanceDate}).` }
   }
   return { canMark: true, message: '' }
 }
@@ -54,7 +56,10 @@ function AttendanceManagement({ onApiState }) {
   async function load() {
     try {
       const [programData, attendanceData] = await Promise.all([getPrograms(), getAttendance()])
-      setPrograms(programData.items || [])
+      setPrograms((programData.items || []).map((program) => ({
+        ...program,
+        finalAttendanceDate: getLastAttendanceDate(program),
+      })))
       setRecords(attendanceData.items || [])
       onApiState('connected')
     } catch (requestError) {
@@ -160,8 +165,8 @@ function AttendanceManagement({ onApiState }) {
     {error && <p className="settings-feedback error-message">{error}</p>}{message && <p className="settings-feedback">{message}</p>}
     <div className="attendance-stat-grid attendance-stat-grid-five"><AttendanceStat label="Total Participants" value={stats.participants.toLocaleString()} note={filters.program ? 'for selected program and date' : 'across all programs'} tone="blue" /><AttendanceStat label="Present" value={stats.present.toLocaleString()} note={`${stats.total ? ((stats.present / stats.total) * 100).toFixed(1) : '0.0'}%`} tone="green" /><AttendanceStat label="Absent" value={stats.absent.toLocaleString()} note={`${stats.total ? ((stats.absent / stats.total) * 100).toFixed(1) : '0.0'}%`} tone="red" /><AttendanceStat label="Total Sessions" value={stats.sessions} note={filters.program ? 'for selected program' : 'across all programs'} tone="blue" /><AttendanceStat label="Average Attendance" value={`${stats.percentage.toFixed(1)}%`} note={filters.program ? 'for selected program and date' : 'across all programs'} tone="green" /></div>
     <div className="attendance-filters panel">
-      <label>Program<select value={filters.program} onChange={(event) => setFilters({ ...filters, program: event.target.value })}><option value="">All Programs</option>{programs.map((program) => <option key={program.id} value={program.id}>{program.name}</option>)}</select></label>
-      <label>Attendance Date<input type="date" value={attendanceDate} onChange={(event) => setAttendanceDate(event.target.value)} required /></label>
+      <label>Program<select value={filters.program} onChange={(event) => { const programId = event.target.value; setFilters({ ...filters, program: programId }); const finalDate = programById.get(programId)?.finalAttendanceDate; if (finalDate) setAttendanceDate(finalDate) }}><option value="">All Programs</option>{programs.map((program) => <option key={program.id} value={program.id}>{program.name}</option>)}</select></label>
+      <label>Attendance Date<input type="date" value={attendanceDate} onChange={(event) => setAttendanceDate(event.target.value)} disabled={Boolean(filters.program)} required /></label>
       <label>Attendance Status<select value={filters.status} onChange={(event) => setFilters({ ...filters, status: event.target.value })}><option value="">All</option><option value="PRESENT">Present</option><option value="ABSENT">Absent</option></select></label>
       <button type="button" className="filter-apply">Apply</button>
       <button type="button" className="filter-reset" onClick={resetFilters}>Reset</button>
@@ -177,7 +182,7 @@ function AttendanceManagement({ onApiState }) {
               {displayed.map((record, index) => <tr key={`${record.id}-${record.employeeId}`} onClick={() => setSelected(record)}>
                 <td>□</td><td>{index + 1}</td>{!filters.program && <td>{record.programName || programById.get(String(record.programId))?.name || '-'}</td>}
                 <td>{record.employeeNumber || record.employeeId}</td>
-                <td><button type="button" className="attendance-employee-link" onClick={(event) => { event.stopPropagation(); setSelected(record) }}>{record.employeeName || '-'}</button></td>
+                <td><a className="attendance-employee-link" href={`?employeeId=${encodeURIComponent(record.employeeNumber || record.employeeId)}`} target="_blank" rel="noopener noreferrer" onClick={(event) => event.stopPropagation()}>{record.employeeName || '-'}</a></td>
                 <td><span className={`attendance-badge ${String(record.status).toLowerCase()}`}>{record.status}</span></td><td>{record.remarks || '-'}</td>
                 {showAttendanceActions && <td><button type="button" className="attendance-present" onClick={(event) => { event.stopPropagation(); mark({ ...record, date: attendanceDate }, 'PRESENT') }}>Present</button><button type="button" className="attendance-absent" onClick={(event) => { event.stopPropagation(); mark({ ...record, date: attendanceDate }, 'ABSENT') }}>Absent</button></td>}
               </tr>)}

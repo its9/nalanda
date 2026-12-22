@@ -33,6 +33,10 @@ export function getDashboardData() {
   }))
 }
 
+export function getCertificationDetails() {
+  return request('/dashboard/certifications/details')
+}
+
 export function getServerTime() {
   return request('/system/time')
 }
@@ -43,6 +47,10 @@ export async function getEmployees(filters = {}) {
   if (filters.unit) query.set('unit', filters.unit)
   const suffix = query.toString() ? `?${query.toString()}` : ''
   return request(`/employees${suffix}`)
+}
+
+export function getEmployee(employeeId) {
+  return request(`/employees/${encodeURIComponent(employeeId)}`)
 }
 
 export function getEmployeeOptions() {
@@ -111,6 +119,10 @@ export function getEmployeeTrainingHistory(employeeId) {
   return request(`/employees/${encodeURIComponent(employeeId)}/training-history`)
 }
 
+export function getEmployeeNominations(employeeId) {
+  return request(`/employees/${encodeURIComponent(employeeId)}/nominations`)
+}
+
 async function sbuRequest(path, method = 'GET', sbu) {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     method,
@@ -142,6 +154,19 @@ export function deleteSbu(id) {
 
 export function getResource(path) {
   return request(path)
+}
+
+export async function createFeedback(feedback) {
+  const response = await fetch(`${API_BASE_URL}/feedback`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(feedback),
+  })
+  const result = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    throw new Error(result.message || `Feedback request failed: ${response.status}`)
+  }
+  return result
 }
 
 export function getUsers() { return request('/users') }

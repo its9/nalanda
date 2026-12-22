@@ -15,7 +15,7 @@ public class ApplicationSettingEntity {
     @Column(length = 100)
     private String scope;
 
-    @Column(name = "settings_json", nullable = false)
+    @Column(name = "settings_json", nullable = false, columnDefinition = "MEDIUMTEXT")
     private String settingsJson;
 
     @Column(name = "updated_at", nullable = false)
