@@ -40,7 +40,7 @@ public class TrainingMasterController {
     public ResponseEntity<ByteArrayResource> exportExcel() {
         try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             var sheet = workbook.createSheet("Training Master");
-            String[] headers = {"Training Code", "Training Name", "Description", "Repeat After (Years)", "Active"};
+            String[] headers = {"Training Code", "Training Name", "Program Type", "Description", "Repeat After (Years)", "Active"};
             Row header = sheet.createRow(0);
             for (int column = 0; column < headers.length; column++) {
                 header.createCell(column).setCellValue(headers[column]);
@@ -50,9 +50,10 @@ public class TrainingMasterController {
                 Row row = sheet.createRow(rowIndex++);
                 row.createCell(0).setCellValue(training.code());
                 row.createCell(1).setCellValue(training.name());
-                row.createCell(2).setCellValue(training.description() == null ? "" : training.description());
-                row.createCell(3).setCellValue(training.repeatAfterYears() == null ? "" : training.repeatAfterYears().toString());
-                row.createCell(4).setCellValue(training.active() ? "TRUE" : "FALSE");
+                row.createCell(2).setCellValue(training.programType() == null ? "" : training.programType());
+                row.createCell(3).setCellValue(training.description() == null ? "" : training.description());
+                row.createCell(4).setCellValue(training.repeatAfterYears() == null ? "" : training.repeatAfterYears().toString());
+                row.createCell(5).setCellValue(training.active() ? "TRUE" : "FALSE");
             }
             for (int column = 0; column < headers.length; column++) {
                 sheet.autoSizeColumn(column);

@@ -103,9 +103,10 @@ class NominationsServiceTest {
                 contains("SELECT e.employee_number, e.employee_name, e.designation, u.unit_name"),
                 ArgumentMatchers.<NativeRowMapper<NominationEmployeeEligibility>>any(), eq(programId)))
                 .thenReturn(List.of(
-                        new NominationEmployeeEligibility("34", "Employee 34", "Unit A", "DGM", true, null, null),
+                        new NominationEmployeeEligibility("34", "Employee 34", "Unit A", "DGM", true, null, null,
+                                "ELIGIBLE"),
                         new NominationEmployeeEligibility("56", "Employee 56", "Unit B", "PE", false, previousYear,
-                                "Attended this program in " + previousYear)));
+                                "Attended this program in " + previousYear, "NOT_ELIGIBLE")));
 
         EligibleNominationEmployeesResponse result = new NominationsService(jdbc).eligibleEmployees(programId);
 

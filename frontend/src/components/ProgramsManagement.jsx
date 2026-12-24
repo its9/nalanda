@@ -142,7 +142,7 @@ function ProgramsManagement({ onApiState, initialStatus = '' }) {
   const lastVisibleProgram = Math.min(currentProgramPage * programPageSize, visiblePrograms.length)
   const counts = { total: programs.length, ongoing: programs.filter((item) => item.status === 'ONGOING').length, upcoming: programs.filter((item) => ['PLANNED', 'SCHEDULED'].includes(item.status)).length, completed: programs.filter((item) => item.status === 'COMPLETED').length, cancelled: programs.filter((item) => item.status === 'CANCELLED').length }
 
-  function openCreate() { setEditing(null); setForm({ ...emptyForm, type: programTypes[0] || '' }); setError(''); setShowForm(true) }
+  function openCreate() { setEditing(null); setForm(emptyForm); setError(''); setShowForm(true) }
   function openEdit() { if (!selected) return; setEditing(selected); setForm({ ...emptyForm, ...selected }); setError(''); setShowForm(true) }
   async function submit(event) { event.preventDefault(); setError(''); try { const saved = await saveProgram(editing ? 'PUT' : 'POST', editing?.id, form); setPrograms((current) => editing ? current.map((item) => item.id === saved.id ? saved : item) : [...current, saved]); setSelected(saved); setShowForm(false) } catch (requestError) { setError(requestError.message) } }
   async function deleteProgram() { if (selected) setConfirmDelete(true) }
@@ -180,7 +180,7 @@ function ProgramsManagement({ onApiState, initialStatus = '' }) {
     <div className="program-stat-grid"><ProgramStat label="Total Programs" value={counts.total} tone="blue" /><ProgramStat label="Ongoing Programs" value={counts.ongoing} tone="green" /><ProgramStat label="Upcoming Programs" value={counts.upcoming} tone="orange" /><ProgramStat label="Completed Programs" value={counts.completed} tone="teal" /><ProgramStat label="Cancelled Programs" value={counts.cancelled} tone="red" /></div>
     <div className="program-filters panel">
       <label>Hall<select value={filters.hall} onChange={(event) => updateFilters({ ...filters, hall: event.target.value })}><option value="">All Halls</option>{[...new Set(programs.map((item) => item.hall).filter(Boolean))].map((item) => <option key={item}>{item}</option>)}</select></label>
-      <label>Program Type<select value={filters.type} onChange={(event) => updateFilters({ ...filters, type: event.target.value })}><option value="">All Types</option>{programTypes.map((type) => <option key={type}>{type}</option>)}</select></label>
+      <label>Program Type<select disabled={programTypesLoading} value={filters.type} onChange={(event) => updateFilters({ ...filters, type: event.target.value })}><option value="">All Types</option>{programTypes.map((type) => <option key={type}>{type}</option>)}</select>{programTypesError && <small className="form-error">Unable to load program types: {programTypesError}</small>}</label>
       <label>Status<select value={filters.status} onChange={(event) => updateFilters({ ...filters, status: event.target.value })}><option value="">All Status</option><option value="UPCOMING">UPCOMING</option>{['PLANNED', 'SCHEDULED', 'ONGOING', 'COMPLETED', 'CANCELLED'].map((item) => <option key={item}>{item}</option>)}</select></label>
       <label className="program-search-label">Search<input type="search" placeholder="Name, code, batch, type, or hall" value={programSearch} onChange={(event) => { setProgramSearch(event.target.value); setProgramPage(1) }} /></label>
       <button type="button" className="filter-apply" onClick={loadPrograms}>Apply</button>
@@ -226,12 +226,12 @@ function ProgramsManagement({ onApiState, initialStatus = '' }) {
       </div>
       <aside className="panel program-detail-panel"><div className="panel-title"><span className="panel-label">▣ &nbsp; Program Details</span><button type="button" className="close-detail" onClick={() => setSelected(null)}>×</button></div>{selected ? <><div className="program-detail-hero">{selected.name}</div><dl className="detail-fields"><dt>Program ID</dt><dd>{selected.code}</dd><dt>Program Name</dt><dd>{selected.name}</dd><dt>Program Type</dt><dd>{selected.type}</dd><dt>Hall</dt><dd>{selected.hall || '-'}</dd><dt>Status</dt><dd><span className={statusClass(selected.status)}>{selected.status}</span></dd><dt>Start Date</dt><dd>{selected.startDate || '-'}</dd><dt>End Date</dt><dd>{selected.endDate || '-'}</dd><dt>Duration</dt><dd>{selected.programDays || '-'} Days</dd><dt>Hours / Day</dt><dd>{selected.hoursPerDay || '-'}</dd><dt>Eligible Designations</dt><dd>{selected.eligibleDesignations?.length ? selected.eligibleDesignations.join(', ') : 'All levels'}</dd></dl><div className="program-detail-actions"><button type="button" onClick={openEdit}>✎ Edit</button><button type="button" className="delete-action" onClick={deleteProgram}>Delete</button></div></> : <p className="empty-table">Select a program to view details.</p>}</aside>
     </div>
-    {showForm && <ProgramForm form={form} setForm={setForm} halls={halls} programs={programs} programTypes={programTypes} programTypesLoading={programTypesLoading} programTypesError={programTypesError} trainingMaster={trainingMaster} trainingMasterLoading={trainingMasterLoading} trainingMasterError={trainingMasterError} designations={designations} designationOptionsLoading={designationOptionsLoading} designationOptionsError={designationOptionsError} editing={editing} error={error} onClose={() => setShowForm(false)} onSubmit={submit} />}
+    {showForm && <ProgramForm form={form} setForm={setForm} halls={halls} programs={programs} trainingMaster={trainingMaster} trainingMasterLoading={trainingMasterLoading} trainingMasterError={trainingMasterError} designations={designations} designationOptionsLoading={designationOptionsLoading} designationOptionsError={designationOptionsError} editing={editing} error={error} onClose={() => setShowForm(false)} onSubmit={submit} />}
     {confirmDelete && <ConfirmDialog message={`Delete program "${selected.name}"?`} onCancel={() => setConfirmDelete(false)} onConfirm={confirmProgramDelete} />}
   </section>
 }
 
-function ProgramForm({ form, setForm, halls, programs, programTypes, programTypesLoading, programTypesError, trainingMaster, trainingMasterLoading, trainingMasterError, designations, designationOptionsLoading, designationOptionsError, editing, error, onClose, onSubmit }) {
+function ProgramForm({ form, setForm, halls, programs, trainingMaster, trainingMasterLoading, trainingMasterError, designations, designationOptionsLoading, designationOptionsError, editing, error, onClose, onSubmit }) {
   const fields = [['name', 'Program Name'], ['code', 'Program Code'], ['batchNumber', 'Batch Number']]
   const scheduled = !['PLANNED', 'CANCELLED'].includes(form.status)
   const [programDaysEdited, setProgramDaysEdited] = useState(() => (
@@ -244,6 +244,7 @@ function ProgramForm({ form, setForm, halls, programs, programTypes, programType
     .sort((left, right) => left.localeCompare(right))
   const trainingOptions = trainingMaster.filter((training) => training.active
     || String(training.id) === String(form.trainingId))
+  const selectedTraining = trainingOptions.find((training) => String(training.id) === String(form.trainingId))
   const dateAwareStatus = (hall) => {
     if (!hall || !scheduled) return ''
     if (!form.startDate || !form.endDate) return 'SELECT DATES'
@@ -270,13 +271,22 @@ function ProgramForm({ form, setForm, halls, programs, programTypes, programType
         </div>
         <label>
           <span>Training Name <span className="required-mark" aria-hidden="true">*</span></span>
-          <select required value={form.trainingId || ''} onChange={(event) => setForm({ ...form, trainingId: event.target.value })}>
+          <select required value={form.trainingId || ''} onChange={(event) => {
+            const trainingId = event.target.value
+            const training = trainingOptions.find((item) => String(item.id) === trainingId)
+            setForm({ ...form, trainingId, type: training?.programType || '' })
+          }}>
             <option value="">Select Training</option>
-            {trainingOptions.map((training) => <option key={training.id} value={training.id}>{training.name} ({training.code})</option>)}
+            {trainingOptions.map((training) => (
+              <option key={training.id} value={training.id}>
+                {training.name} ({training.code}) - {training.programType || 'Type not set'}
+              </option>
+            ))}
           </select>
           {trainingMasterLoading && <small>Loading training master...</small>}
           {trainingMasterError && <small className="form-error">Unable to load training master: {trainingMasterError}</small>}
           {!trainingMasterLoading && !trainingMasterError && trainingOptions.length === 0 && <small className="form-error">No active trainings are available. Add one in Training Master settings first.</small>}
+          {selectedTraining && !selectedTraining.programType && <small className="form-error">Set a Program Type in Training Master before using this training.</small>}
         </label>
         {fields.map(([key, label]) => (
           <label key={key}>
@@ -284,16 +294,6 @@ function ProgramForm({ form, setForm, halls, programs, programTypes, programType
             <input required value={form[key] || ''} onChange={(event) => setForm({ ...form, [key]: event.target.value })} />
           </label>
         ))}
-        <label>
-          <span>Type <span className="required-mark" aria-hidden="true">*</span></span>
-          <select required value={form.type} onChange={(event) => setForm({ ...form, type: event.target.value })}>
-            <option value="">Select Program Type</option>
-            {programTypes.map((type) => <option key={type}>{type}</option>)}
-          </select>
-          {programTypesLoading && <small>Loading program types...</small>}
-          {programTypesError && <small className="form-error">Unable to load program types: {programTypesError}</small>}
-          {!programTypesLoading && !programTypesError && programTypes.length === 0 && <small className="form-error">No program types are configured in the database.</small>}
-        </label>
         <label>
           <span>Status <span className="required-mark" aria-hidden="true">*</span></span>
           <select required value={form.status} onChange={(event) => {
@@ -369,7 +369,7 @@ function ProgramForm({ form, setForm, halls, programs, programTypes, programType
           </label>
         </div>
         {error && <p className="form-error">{error}</p>}
-        <button type="submit" className="action-primary" disabled={programTypesLoading || Boolean(programTypesError) || programTypes.length === 0 || trainingMasterLoading || Boolean(trainingMasterError) || trainingOptions.length === 0}>{editing ? 'Update Program' : 'Save Program'}</button>
+        <button type="submit" className="action-primary" disabled={trainingMasterLoading || Boolean(trainingMasterError) || trainingOptions.length === 0 || !(selectedTraining?.programType || form.type)}>{editing ? 'Update Program' : 'Save Program'}</button>
       </form>
     </div>
   )

@@ -16,9 +16,9 @@ import com.nalanda.api.common.persistence.NativeRow;
 public class TrainingMasterService {
 
     private static final String SELECT_SQL = """
-            SELECT training_id, training_code, training_name, description,
-                   repeat_after_years, is_active
-            FROM training_master
+            SELECT tm.training_id, tm.training_code, tm.training_name, tm.description,
+                   tm.repeat_after_years, tm.is_active, tm.program_type
+            FROM training_master tm
             """;
 
     private final JpaNativeQuery jdbc;
@@ -49,9 +49,10 @@ public class TrainingMasterService {
         try {
             id = jdbc.insertAndReturnId("""
                     INSERT INTO training_master
-                        (training_code, training_name, description, repeat_after_years, is_active)
-                    VALUES (?, ?, ?, ?, ?)
-                    """, code, name, description, request.repeatAfterYears(), request.active());
+                        (training_code, training_name, description, repeat_after_years, is_active, program_type)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """, code, name, description, request.repeatAfterYears(), request.active(),
+                    normalizeProgramType(request.programType()));
         } catch (DataIntegrityViolationException exception) {
             throw duplicateCode(code);
         }
@@ -73,9 +74,10 @@ public class TrainingMasterService {
             jdbc.update("""
                     UPDATE training_master
                     SET training_code = ?, training_name = ?, description = ?,
-                        repeat_after_years = ?, is_active = ?
+                        repeat_after_years = ?, is_active = ?, program_type = ?
                     WHERE training_id = ?
-                    """, code, name, description, request.repeatAfterYears(), request.active(), id);
+                    """, code, name, description, request.repeatAfterYears(), request.active(),
+                    normalizeProgramType(request.programType()), id);
         } catch (DataIntegrityViolationException exception) {
             throw duplicateCode(code);
         }
@@ -119,6 +121,10 @@ public class TrainingMasterService {
         return description == null || description.isBlank() ? null : description.trim();
     }
 
+    private String normalizeProgramType(String programType) {
+        return programType == null || programType.isBlank() ? null : programType.trim();
+    }
+
     private ConflictException duplicateCode(String code) {
         return new ConflictException("Training code " + code + " already exists");
     }
@@ -128,6 +134,6 @@ public class TrainingMasterService {
         return new TrainingMasterResponse(row.getLong("training_id"), row.getString("training_code"),
                 row.getString("training_name"), row.getString("description"),
                 repeatAfterYears == null ? null : Integer.valueOf(repeatAfterYears),
-                row.getBoolean("is_active"));
+                row.getBoolean("is_active"), row.getString("program_type"));
     }
 }

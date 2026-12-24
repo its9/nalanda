@@ -78,23 +78,23 @@ WHERE u.username = 'demo.seed.user'
       SELECT 1 FROM user_roles ur WHERE ur.user_id = u.id AND ur.role_id = r.id
   );
 
-INSERT INTO program_types (type_name, description)
-SELECT 'Certification', 'Demo certification program type'
+INSERT INTO training_master (training_code, training_name, program_type, is_active)
+SELECT 'DEMO-CERTIFICATION', 'Demo Certification Training', 'Certification', TRUE
 WHERE NOT EXISTS (
-    SELECT 1 FROM program_types WHERE LOWER(type_name) = 'certification'
+    SELECT 1 FROM training_master WHERE training_code = 'DEMO-CERTIFICATION'
 );
 
 INSERT INTO programs (
-    batch_number, program_code, program_name, program_type_id, start_date,
-    end_date, num_days, total_hours, description, status, created_by
+    batch_number, program_code, program_name, start_date, end_date,
+    num_days, total_hours, description, status, created_by, training_id
 )
 SELECT
     'DEMO-BATCH-2026', 'DEMO-PROGRAM-001', 'Demo Quality Training',
-    pt.id, '2026-12-01', '2026-12-05', 5, 30.00,
-    'Placeholder program for local development', 'ONGOING', u.id
-FROM program_types pt
+    '2026-12-01', '2026-12-05', 5, 30.00,
+    'Placeholder program for local development', 'ONGOING', u.id, tm.training_id
+FROM training_master tm
 LEFT JOIN users u ON u.username = 'demo.seed.user'
-WHERE LOWER(pt.type_name) = 'certification'
+WHERE tm.training_code = 'DEMO-CERTIFICATION'
   AND NOT EXISTS (SELECT 1 FROM programs WHERE program_code = 'DEMO-PROGRAM-001');
 
 INSERT INTO program_settings (

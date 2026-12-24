@@ -97,14 +97,15 @@ public class FeedbackService {
     }
 
     private String selectSql() {
-        return "SELECT f.id, f.program_id, p.program_name, e.employee_name, s.sbu_name AS sbu, pt.type_name AS program_type, " +
+        return "SELECT f.id, f.program_id, p.program_name, e.employee_name, s.sbu_name AS sbu, " +
+                "tm.program_type AS program_type, " +
                 "f.rating, f.comments, 'REVIEWED' AS status, f.feedback_date, " +
                 "f.rating AS content_rating, f.rating AS faculty_rating, f.rating AS facility_rating, f.rating AS overall_rating " +
                 "FROM feedback f " +
                 "JOIN programs p ON p.id = f.program_id " +
                 "JOIN employees e ON e.employee_number = f.employee_id " +
                 "LEFT JOIN sbu s ON s.id = e.sbu_id " +
-                "JOIN program_types pt ON pt.id = p.program_type_id";
+                "LEFT JOIN training_master tm ON tm.training_id = p.training_id";
     }
 
     private FeedbackResponse map(NativeRow result, int rowNumber) {

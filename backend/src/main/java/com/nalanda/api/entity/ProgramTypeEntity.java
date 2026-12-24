@@ -20,7 +20,4 @@ public class ProgramTypeEntity {
 
     @Column(name = "description", columnDefinition = "TEXT")
     private String description;
-
-    @Column(name = "status", length = 20)
-    private String status;
 }

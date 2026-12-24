@@ -52,6 +52,17 @@ function MainApp() {
   const [employeeProfileId, setEmployeeProfileId] = useState(() => new URLSearchParams(window.location.search).get('employeeId') || '')
   const resourceViews = ['Programs', 'Nominations', 'Attendance', 'Faculty', 'Halls', 'Reports', 'Documents', 'Feedback', 'Users & Roles', 'Backup & Restore', 'Settings']
 
+  useEffect(() => {
+    if (!certificationDetailsOpen) return undefined
+
+    function closeCertificationDialog(event) {
+      if (event.key === 'Escape') setCertificationDetailsOpen(false)
+    }
+
+    window.addEventListener('keydown', closeCertificationDialog)
+    return () => window.removeEventListener('keydown', closeCertificationDialog)
+  }, [certificationDetailsOpen])
+
   function navigateTo(view) {
     if (view !== activeView) {
       window.history.pushState({ nalandaView: view }, '', window.location.href)
@@ -105,16 +116,20 @@ function MainApp() {
     if (isMobile) setSidebarOpen(false)
   }
 
-  function openCertificationDetails() {
+  function openCertificationDetails(programId) {
     setCertificationDetailsOpen(true)
+    if (programId != null) {
+      setSelectedCertificationProgramId(String(programId))
+    }
     if (certificationDetails) return
+    if (certificationDetailsLoading) return
 
     setCertificationDetailsLoading(true)
     setCertificationDetailsError('')
     getCertificationDetails()
       .then((details) => {
         setCertificationDetails(details)
-        setSelectedCertificationProgramId(details.programs?.[0]?.certificationName || '')
+        setSelectedCertificationProgramId(String(programId ?? details.programs?.[0]?.programId ?? ''))
       })
       .catch((error) => {
         setCertificationDetailsError(error.message || 'Unable to load certification details.')
@@ -206,6 +221,26 @@ function MainApp() {
   }, [])
 
   useEffect(() => {
+    let active = true
+    setCertificationDetailsLoading(true)
+    getCertificationDetails()
+      .then((details) => {
+        if (!active) return
+        setCertificationDetails(details)
+        setSelectedCertificationProgramId((current) => current || String(details.programs?.[0]?.programId ?? ''))
+      })
+      .catch((error) => {
+        if (active) setCertificationDetailsError(error.message || 'Unable to load certification details.')
+      })
+      .finally(() => {
+        if (active) setCertificationDetailsLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
     if (!distributionProgramId) return undefined
 
     let active = true
@@ -242,10 +277,8 @@ function MainApp() {
   }, [branding.logo])
 
   const summary = dashboard?.summary
-  const certificationCount = typeof dashboard?.certifications === 'number' ? dashboard.certifications : null
-  const hasLegacyCertifications = Array.isArray(dashboard?.certifications)
   const selectedCertificationProgram = certificationDetails?.programs?.find(
-    (program) => program.certificationName === selectedCertificationProgramId,
+    (program) => program.programId.toString() === selectedCertificationProgramId,
   )
   const programChartLabels = dashboard?.programsChart?.labels || []
   const programChartValues = programChartLabels.map((_, index) => {
@@ -268,7 +301,6 @@ function MainApp() {
     { label: 'Nominations', value: summary?.totalNominations ?? '-', change: summary ? 'Database' : 'No data', tone: 'purple' },
     { label: 'Employees', value: summary?.totalEmployees ?? '-', change: summary ? 'Database' : 'No data', tone: 'orange' },
   ]
-
   const programItems = dashboard?.programs?.length
     ? dashboard.programs.slice(0, 4).map((program) => ({
         name: program.name,
@@ -328,7 +360,7 @@ function MainApp() {
             <ResourceView resource={activeView} onApiState={setApiState} />
           </>
         ) : activeView === 'Certification' ? (
-          <CertificationManagement onApiState={setApiState} />
+          <CertificationManagement onApiState={setApiState} onNavigateToPrograms={() => navigateTo('Programs')} />
         ) : resourceViews.includes(activeView) ? (
           <ResourceView resource={activeView} onApiState={setApiState} />
         ) : (
@@ -448,22 +480,25 @@ function MainApp() {
             <div className="panel-title">
               <span className="panel-label">Certification</span>
             </div>
-            <button
-              type="button"
-              className="certification-count"
-              onClick={openCertificationDetails}
-              aria-haspopup="dialog"
-            >
-              <strong>{certificationCount ?? '-'}</strong>
-              <span>
-                {certificationCount === null
-                  ? hasLegacyCertifications
-                    ? 'Restart the backend to load this count'
-                    : 'Certification count unavailable'
-                  : 'people certified in completed programs'}
-              </span>
-              <small>Click to view certification details</small>
-            </button>
+            {certificationDetailsLoading
+              ? <p className="certification-dashboard-message">Loading certification programs...</p>
+              : certificationDetailsError
+                ? <p className="certification-dashboard-message error">{certificationDetailsError}</p>
+                : certificationDetails?.programs.length
+                  ? <div className="certification-dashboard-programs">
+                    {certificationDetails.programs.map((program) => (
+                      <button
+                        key={program.programId}
+                        type="button"
+                        className="certification-dashboard-program-card"
+                        onClick={() => openCertificationDetails(program.programId)}
+                      >
+                        <span>{program.certificationName}</span>
+                        <strong>{program.certifiedCount}</strong>
+                      </button>
+                    ))}
+                  </div>
+                  : <p className="certification-dashboard-message">No completed certification programs.</p>}
           </div>
 
           <div className="panel schedule-panel">
@@ -522,7 +557,7 @@ function MainApp() {
               <header className="certification-dialog-header">
                 <div>
                   <h2 id="certification-dialog-title">Certification details</h2>
-                  <p>Employees marked Present in completed certification programs</p>
+                  <p>{selectedCertificationProgram?.certificationName || 'Certified employees'}</p>
                 </div>
                 <button type="button" className="certification-dialog-close" onClick={() => setCertificationDetailsOpen(false)} aria-label="Close certification details">×</button>
               </header>
@@ -530,70 +565,47 @@ function MainApp() {
               {certificationDetailsLoading && <p className="certification-dialog-message" role="status">Loading certification details...</p>}
               {certificationDetailsError && <p className="certification-dialog-message error" role="alert">{certificationDetailsError}</p>}
 
-              {certificationDetails && !certificationDetailsLoading && (
-                <>
-                  <div className="certification-dialog-total">
-                    <strong>{certificationDetails.totalCertifiedEmployees}</strong>
-                    <span>unique certified employees</span>
-                  </div>
-                  {certificationDetails.programs.length ? (
-                    <>
-                      <label className="certification-dialog-select">
-                        <span>Select certification</span>
-                        <select
-                          value={selectedCertificationProgramId}
-                          onChange={(event) => setSelectedCertificationProgramId(event.target.value)}
-                        >
-                          {certificationDetails.programs.map((program) => (
-                            <option key={program.certificationName} value={program.certificationName}>
-                              {program.certificationName}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-
-                      {selectedCertificationProgram && (
-                        <>
-                          <div className="certification-program-summary">
-                            <div>
-                              <span>Certification</span>
-                              <strong>{selectedCertificationProgram.certificationName}</strong>
-                            </div>
-                            <div>
-                              <span>Certified employees</span>
-                              <strong>{selectedCertificationProgram.certifiedCount}</strong>
-                            </div>
-                          </div>
-
-                          <div className="employee-table-wrap certification-employee-table-wrap">
-                            <table className="employee-table certification-employee-table">
-                              <thead>
-                                <tr>
-                                  <th>Employee ID</th>
-                                  <th>Employee name</th>
-                                  <th>SBU</th>
-                                  <th>Unit</th>
-                                  <th>Year certified</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {selectedCertificationProgram.employees.map((employee) => (
-                                  <tr key={employee.employeeId}>
-                                    <td>{employee.employeeId}</td>
-                                    <td>{employee.employeeName}</td>
-                                    <td>{employee.sbu || '—'}</td>
-                                    <td>{employee.unit || '—'}</td>
-                                    <td>{employee.yearsCertified?.length ? employee.yearsCertified.join(', ') : '—'}</td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        </>
+              {certificationDetails && !certificationDetailsLoading && selectedCertificationProgram && (
+                <div className="employee-table-wrap certification-employee-table-wrap">
+                  <table className="employee-table certification-employee-table">
+                    <thead>
+                      <tr>
+                        <th>Employee ID</th>
+                        <th>Employee name</th>
+                        <th>Designation</th>
+                        <th>BEL email</th>
+                        <th>Phone</th>
+                        <th>SBU</th>
+                        <th>Unit</th>
+                        <th>Joining date</th>
+                        <th>Last certified</th>
+                        <th>Years certified</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {selectedCertificationProgram.employees.map((employee) => (
+                        <tr key={employee.employeeId}>
+                          <td>{employee.employeeId}</td>
+                          <td>{employee.employeeName || employee.employeeId}</td>
+                          <td>{employee.designation || '—'}</td>
+                          <td>{employee.belEmail || '—'}</td>
+                          <td>{employee.phone || '—'}</td>
+                          <td>{employee.sbu || '—'}</td>
+                          <td>{employee.unit || '—'}</td>
+                          <td>{employee.joiningDate || '—'}</td>
+                          <td>{employee.lastCertifiedDate || '—'}</td>
+                          <td>{employee.yearsCertified?.length ? employee.yearsCertified.join(', ') : '—'}</td>
+                        </tr>
+                      ))}
+                      {!selectedCertificationProgram.employees.length && (
+                        <tr><td colSpan="10">No certified employees are recorded for this program.</td></tr>
                       )}
-                    </>
-                  ) : <p className="certification-dialog-message">No employees are recorded as certified in completed certification programs.</p>}
-                </>
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {certificationDetails && !certificationDetailsLoading && !selectedCertificationProgram && (
+                <p className="certification-dialog-message">No certification details found for this program.</p>
               )}
             </section>
           </div>

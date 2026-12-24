@@ -1,10 +1,12 @@
 package com.nalanda.api.feature.programs;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -23,13 +25,44 @@ import com.nalanda.api.common.persistence.NativeRowMapper;
 class ProgramsRepositoryTest {
 
     @Test
-    void loadsProgramTypesFromDatabase() {
+    void derivesProgramTypesFromTrainingMaster() {
         JpaNativeQuery jdbc = mock(JpaNativeQuery.class);
-        when(jdbc.<String>query(eq("SELECT type_name FROM program_types ORDER BY type_name"),
+        when(jdbc.<String>query(contains("FROM training_master"),
                 ArgumentMatchers.<NativeRowMapper<String>>any()))
                 .thenReturn(List.of("Certification"));
 
         assertEquals(List.of("Certification"), new ProgramsRepository(jdbc).types());
+    }
+
+    @Test
+    void filtersProgramsUsingOnlyTheirTrainingMasterProgramType() {
+        JpaNativeQuery jdbc = mock(JpaNativeQuery.class);
+        when(jdbc.<ProgramResponse>query(contains("LOWER(TRIM(tm.program_type)) = LOWER(?)"),
+                ArgumentMatchers.<NativeRowMapper<ProgramResponse>>any(), eq("Certification")))
+                .thenReturn(List.of());
+
+        assertEquals(List.of(), new ProgramsRepository(jdbc)
+                .list(null, "Certification", null, null, null));
+        verify(jdbc).query(ArgumentMatchers.<String>argThat(sql ->
+                        sql.contains("LOWER(TRIM(tm.program_type)) = LOWER(?)")
+                                && !sql.contains("program_type_id")
+                                && !sql.contains("program_types")),
+                ArgumentMatchers.<NativeRowMapper<ProgramResponse>>any(), eq("Certification"));
+    }
+
+    @Test
+    void rejectsProgramsWhenSelectedTrainingHasNoProgramType() {
+        JpaNativeQuery jdbc = mock(JpaNativeQuery.class);
+        when(jdbc.<String>query(contains("FROM training_master"),
+                ArgumentMatchers.<NativeRowMapper<String>>any(), eq(44L)))
+                .thenReturn(List.of(" "));
+        ProgramRequest request = new ProgramRequest("BATCH-1", "PROGRAM-1", "Test program", null, null, null,
+                "Client supplied type", "PLANNED", null, null, 1, 8, null, 44L);
+
+        assertThrows(IllegalArgumentException.class, () -> new ProgramsRepository(jdbc).create(request));
+
+        verify(jdbc, never()).insertAndReturnId(contains("INSERT INTO programs"),
+                ArgumentMatchers.<Object[]>any());
     }
 
     @Test
@@ -67,13 +100,11 @@ class ProgramsRepositoryTest {
     void savesRequestedProgramDaysForPlannedPrograms() {
         JpaNativeQuery jdbc = mock(JpaNativeQuery.class);
         NativeRow row = mock(NativeRow.class);
-        when(jdbc.<Long>query(eq("SELECT id FROM program_types WHERE LOWER(type_name) = LOWER(?) LIMIT 1"),
-                ArgumentMatchers.<NativeRowMapper<Long>>any(), eq("Orientation")))
-                .thenReturn(List.of(7L));
+        stubTrainingType(jdbc, 44L, "Orientation");
         when(jdbc.insertAndReturnId(contains("INSERT INTO programs"),
                 ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any(),
                 ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any(),
-                ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any()))
+                ArgumentMatchers.any(), ArgumentMatchers.any()))
                 .thenReturn(1L);
         when(row.getLong("id")).thenReturn(1L);
         when(row.getString("batch_number")).thenReturn("BATCH-1");
@@ -92,11 +123,11 @@ class ProgramsRepositoryTest {
                 });
 
         ProgramRequest request = new ProgramRequest("BATCH-1", "PROGRAM-1", "Test program", null, null, null,
-                "Orientation", "PLANNED", null, null, 4, 8, null, 44L);
+                "Client supplied type is ignored", "PLANNED", null, null, 4, 8, null, 44L);
         new ProgramsRepository(jdbc).create(request);
 
         verify(jdbc).insertAndReturnId(contains("INSERT INTO programs"),
-                eq("BATCH-1"), eq("PROGRAM-1"), eq("Test program"), isNull(), eq(7L),
+                eq("BATCH-1"), eq("PROGRAM-1"), eq("Test program"), isNull(),
                 isNull(), isNull(), eq(4), eq(32), eq("PLANNED"), eq(44L));
     }
 
@@ -108,15 +139,14 @@ class ProgramsRepositoryTest {
         when(jdbc.<ProgramResponse>query(contains("WHERE p.id = ?"),
                 ArgumentMatchers.<NativeRowMapper<ProgramResponse>>any(), eq(1L)))
                 .thenReturn(List.of(existing), List.of(existing));
-        when(jdbc.<Long>query(eq("SELECT id FROM program_types WHERE LOWER(type_name) = LOWER(?) LIMIT 1"),
-                ArgumentMatchers.<NativeRowMapper<Long>>any(), eq("Workshop"))).thenReturn(List.of(7L));
+        stubTrainingType(jdbc, 44L, "Workshop");
 
         ProgramRequest request = new ProgramRequest("BATCH-1", "PROGRAM-1", "Test program", null, null, null,
                 "Workshop", "PLANNED", null, null, 3, 8, null, 44L);
         new ProgramsRepository(jdbc).update(1L, request);
 
         verify(jdbc).update(contains("training_id = ? WHERE id = ?"),
-                eq("BATCH-1"), eq("PROGRAM-1"), eq("Test program"), isNull(), eq(7L),
+                eq("BATCH-1"), eq("PROGRAM-1"), eq("Test program"), isNull(),
                 isNull(), isNull(), eq(3), eq(24), eq("PLANNED"), eq(44L), eq(1L));
     }
 
@@ -130,12 +160,12 @@ class ProgramsRepositoryTest {
         stubProgramCreate(jdbc, response);
 
         ProgramRequest request = new ProgramRequest("BATCH-1", "PROGRAM-1", "Scheduled", null, null, null,
-                "Workshop", "SCHEDULED", startDate, endDate, null, 8, null);
+                "Workshop", "SCHEDULED", startDate, endDate, null, 8, null, 44L);
         new ProgramsRepository(jdbc).create(request);
 
         verify(jdbc).insertAndReturnId(contains("INSERT INTO programs"),
-                eq("BATCH-1"), eq("PROGRAM-1"), eq("Scheduled"), isNull(), eq(7L),
-                eq(startDate), eq(endDate), eq(6), eq(48), eq("SCHEDULED"), isNull());
+                eq("BATCH-1"), eq("PROGRAM-1"), eq("Scheduled"), isNull(),
+                eq(startDate), eq(endDate), eq(6), eq(48), eq("SCHEDULED"), eq(44L));
     }
 
     @Test
@@ -148,22 +178,27 @@ class ProgramsRepositoryTest {
         stubProgramCreate(jdbc, response);
 
         ProgramRequest request = new ProgramRequest("BATCH-1", "PROGRAM-1", "Scheduled", null, null, null,
-                "Workshop", "SCHEDULED", startDate, endDate, 4, 8, null);
+                "Workshop", "SCHEDULED", startDate, endDate, 4, 8, null, 44L);
         new ProgramsRepository(jdbc).create(request);
 
         verify(jdbc).insertAndReturnId(contains("INSERT INTO programs"),
-                eq("BATCH-1"), eq("PROGRAM-1"), eq("Scheduled"), isNull(), eq(7L),
-                eq(startDate), eq(endDate), eq(4), eq(32), eq("SCHEDULED"), isNull());
+                eq("BATCH-1"), eq("PROGRAM-1"), eq("Scheduled"), isNull(),
+                eq(startDate), eq(endDate), eq(4), eq(32), eq("SCHEDULED"), eq(44L));
     }
 
     private void stubProgramCreate(JpaNativeQuery jdbc, ProgramResponse response) {
-        when(jdbc.<Long>query(eq("SELECT id FROM program_types WHERE LOWER(type_name) = LOWER(?) LIMIT 1"),
-                ArgumentMatchers.<NativeRowMapper<Long>>any(), eq("Workshop"))).thenReturn(List.of(7L));
+        stubTrainingType(jdbc, 44L, "Workshop");
         when(jdbc.insertAndReturnId(contains("INSERT INTO programs"),
                 ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any(),
                 ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any(),
-                ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any())).thenReturn(1L);
+                ArgumentMatchers.any(), ArgumentMatchers.any())).thenReturn(1L);
         when(jdbc.<ProgramResponse>query(contains("WHERE p.id = ?"),
                 ArgumentMatchers.<NativeRowMapper<ProgramResponse>>any(), eq(1L))).thenReturn(List.of(response));
+    }
+
+    private void stubTrainingType(JpaNativeQuery jdbc, Long trainingId, String type) {
+        when(jdbc.<String>query(contains("FROM training_master"),
+                ArgumentMatchers.<NativeRowMapper<String>>any(), eq(trainingId)))
+                .thenReturn(List.of(type));
     }
 }

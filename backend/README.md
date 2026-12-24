@@ -113,6 +113,15 @@ The application follows MVC for REST APIs:
 - `PUT /api/auth/change-password`
 - `GET /api/dashboard/summary`
 - `GET /api/dashboard/programs`
+- `GET /api/dashboard/certifications`
+- `GET /api/dashboard/certifications/details`
+- `POST /api/dashboard/certifications/import` (CSV, XLS, XLSX; all programs in one file)
+- `GET /api/dashboard/certifications/export?format=csv|xlsx` (all programs)
+- `GET /api/dashboard/certifications/template?format=csv|xlsx`
+- `POST /api/dashboard/certifications/programs/{programId}/employees`
+- `POST /api/dashboard/certifications/programs/{programId}/employees/import` (CSV, XLS, XLSX)
+- `GET /api/dashboard/certifications/programs/{programId}/employees/export?format=csv|xlsx`
+- `GET /api/dashboard/certifications/template?format=csv|xlsx`
 - `GET /api/dashboard/attendance`
 - `GET /api/dashboard/nominations`
 - `GET /api/dashboard/employees`
@@ -156,6 +165,7 @@ The application follows MVC for REST APIs:
 - `DELETE /api/programs/{id}`
 - `GET /api/programs/search?name=Quality`
 - `GET /api/programs?wing=QUALITY&type=INTERNAL&status=ONGOING&year=2026&month=9`
+- `GET /api/programs/types`
 - `GET /api/programs/{id}/participants`
 - `GET /api/programs/{id}/nominations`
 - `GET /api/programs/{id}/attendance`
@@ -167,6 +177,10 @@ The application follows MVC for REST APIs:
 - `PUT /api/programs/{id}/complete`
 - `PUT /api/programs/{id}/cancel`
 - `PUT /api/programs/{id}/postpone`
+- `GET /api/training-master`
+- `POST /api/training-master`
+- `PUT /api/training-master/{id}`
+- `DELETE /api/training-master/{id}`
 - `GET /api/employees`
 - `GET /api/wings`
 - `GET /api/programs`
@@ -186,5 +200,15 @@ The application follows MVC for REST APIs:
 - `GET /api/notifications`
 - `GET /api/docs`
 - `GET /api/swagger-ui.html`
+
+Program Type is stored directly on each Training Master record; Programs inherit it from their selected Training Master record. Existing Training Master values previously stored through a Program Type relationship are not automatically copied into the new text column and must be entered on the Training Master records. Program filtering, feedback, and certification reports use the selected Training Master type.
+
+Program lifecycle statuses (including Planned, Upcoming, and Ongoing) remain available in Program Settings. To remove the obsolete status column from Program Type records, back up the database and apply `migrations/37_remove_program_type_status.sql` once from the `backend` directory with `mysql -u <db-user> -p <database-name> < migrations/37_remove_program_type_status.sql`. This migration does not remove Program Status settings or program lifecycle statuses.
+
+The obsolete `programs.program_type_id` column and its foreign key are no longer used. Back up the database, then apply `migrations/39_remove_legacy_program_type_id.sql` from the `backend` directory with `mysql -u <db-user> -p <database-name> < migrations/39_remove_legacy_program_type_id.sql`. Migration 38 is retained for existing migration histories; new deployments should apply migration 39 directly.
+
+To record employees certified in a Certification program, back up the database, then apply `migrations/40_add_program_certifications.sql` from the `backend` directory. It creates storage for the program ID, employee ID, optional name for IDs not in the employee table, and certification date. If an employee ID exists in `employees`, the displayed name comes from that table.
+
+Bulk certification files use one sheet with required `programName` and `employeeId` columns. The program name is matched case-insensitively after trimming whitespace. Employee name and date columns are ignored; imported rows are dated with the current date. Bulk imports add or update only the rows provided and do not delete records omitted from the file.
 
 Authentication currently runs in development mode. JWTs are signed and expire after the configured lifetime, but token revocation, persistent users, password storage, and password-reset delivery require a user repository and should be added before production deployment.

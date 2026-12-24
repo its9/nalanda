@@ -63,7 +63,6 @@ class EntitySchemaCoverageTest {
     void unitAndSbuForeignKeysMatchTheDatabaseSchema() throws Exception {
         assertJoinColumn(SbuEntity.class, "unit", "unit_id", "fk_sbu_unit");
         assertJoinColumn(EmployeeEntity.class, "sbu", "sbu_id", "fk_employee_sbu");
-        assertJoinColumn(ProgramEntity.class, "programType", "program_type_id", "fk_program_type");
         assertJoinColumn(ProgramEntity.class, "createdBy", "created_by", "fk_program_created_by");
         assertJoinColumn(ProgramEntity.class, "training", "training_id", "fk_program_training");
         assertJoinColumn(NominationEntity.class, "program", "program_id", "fk_nominations_program");
@@ -116,6 +115,7 @@ class EntitySchemaCoverageTest {
         assertEquals("", trainingId.columnDefinition());
         assertEquals(GenerationType.IDENTITY, TrainingMasterEntity.class.getDeclaredField("trainingId")
                 .getAnnotation(GeneratedValue.class).strategy());
+        assertColumn(TrainingMasterEntity.class, "programType", "program_type", "", 50);
 
         assertEquals("'ACTIVE'", EmployeeEntity.class.getDeclaredField("status")
                 .getAnnotation(ColumnDefault.class).value());

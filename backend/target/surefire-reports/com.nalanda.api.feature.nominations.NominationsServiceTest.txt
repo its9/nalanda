@@ -1,4 +1,51 @@
 -------------------------------------------------------------------------------
 Test set: com.nalanda.api.feature.nominations.NominationsServiceTest
 -------------------------------------------------------------------------------
-Tests run: 11, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.883 s -- in com.nalanda.api.feature.nominations.NominationsServiceTest
+Tests run: 11, Failures: 3, Errors: 1, Skipped: 0, Time elapsed: 0.410 s <<< FAILURE! -- in com.nalanda.api.feature.nominations.NominationsServiceTest
+com.nalanda.api.feature.nominations.NominationsServiceTest.eligibleEmployeesExcludePriorYearAttendanceAndOverlappingAttendance -- Time elapsed: 0.003 s <<< ERROR!
+java.lang.IllegalArgumentException: Training ID is not assigned to this program.
+	at com.nalanda.api.feature.nominations.NominationsService.eligibleEmployees(NominationsService.java:156)
+	at com.nalanda.api.feature.nominations.NominationsServiceTest.eligibleEmployeesExcludePriorYearAttendanceAndOverlappingAttendance(NominationsServiceTest.java:111)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1612)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1612)
+
+com.nalanda.api.feature.nominations.NominationsServiceTest.reportsAttendanceForSameProgramInPreviousCalendarYear -- Time elapsed: 0.002 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: expected: <true> but was: <false>
+	at org.junit.jupiter.api.AssertionFailureBuilder.build(AssertionFailureBuilder.java:151)
+	at org.junit.jupiter.api.AssertionFailureBuilder.buildAndThrow(AssertionFailureBuilder.java:132)
+	at org.junit.jupiter.api.AssertTrue.failNotTrue(AssertTrue.java:63)
+	at org.junit.jupiter.api.AssertTrue.assertTrue(AssertTrue.java:36)
+	at org.junit.jupiter.api.AssertTrue.assertTrue(AssertTrue.java:31)
+	at org.junit.jupiter.api.Assertions.assertTrue(Assertions.java:183)
+	at com.nalanda.api.feature.nominations.NominationsServiceTest.reportsAttendanceForSameProgramInPreviousCalendarYear(NominationsServiceTest.java:192)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1612)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1612)
+
+com.nalanda.api.feature.nominations.NominationsServiceTest.preventsNominationWhenEmployeeHasAttendanceDuringProgramDates -- Time elapsed: 0.002 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: expected: <Employee 34 has attendance in another program during this program's dates> but was: <Employee 34 does not have a designation eligible for this program>
+	at org.junit.jupiter.api.AssertionFailureBuilder.build(AssertionFailureBuilder.java:151)
+	at org.junit.jupiter.api.AssertionFailureBuilder.buildAndThrow(AssertionFailureBuilder.java:132)
+	at org.junit.jupiter.api.AssertEquals.failNotEqual(AssertEquals.java:197)
+	at org.junit.jupiter.api.AssertEquals.assertEquals(AssertEquals.java:182)
+	at org.junit.jupiter.api.AssertEquals.assertEquals(AssertEquals.java:177)
+	at org.junit.jupiter.api.Assertions.assertEquals(Assertions.java:1145)
+	at com.nalanda.api.feature.nominations.NominationsServiceTest.preventsNominationWhenEmployeeHasAttendanceDuringProgramDates(NominationsServiceTest.java:273)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1612)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1612)
+
+com.nalanda.api.feature.nominations.NominationsServiceTest.preventsNominationIfEmployeeAlreadyAttendedSameProgram -- Time elapsed: 0.001 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: expected: <Employee 34 attended this program in 2025 and is not eligible for nomination in 2026> but was: <Employee 34 does not have a designation eligible for this program>
+	at org.junit.jupiter.api.AssertionFailureBuilder.build(AssertionFailureBuilder.java:151)
+	at org.junit.jupiter.api.AssertionFailureBuilder.buildAndThrow(AssertionFailureBuilder.java:132)
+	at org.junit.jupiter.api.AssertEquals.failNotEqual(AssertEquals.java:197)
+	at org.junit.jupiter.api.AssertEquals.assertEquals(AssertEquals.java:182)
+	at org.junit.jupiter.api.AssertEquals.assertEquals(AssertEquals.java:177)
+	at org.junit.jupiter.api.Assertions.assertEquals(Assertions.java:1145)
+	at com.nalanda.api.feature.nominations.NominationsServiceTest.preventsNominationIfEmployeeAlreadyAttendedSameProgram(NominationsServiceTest.java:253)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1612)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1612)
+

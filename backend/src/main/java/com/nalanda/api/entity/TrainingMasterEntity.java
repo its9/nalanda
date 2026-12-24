@@ -32,6 +32,9 @@ public class TrainingMasterEntity {
     @Column(name = "repeat_after_years")
     private Integer repeatAfterYears;
 
+    @Column(name = "program_type", length = 50)
+    private String programType;
+
     @Column(name = "is_active")
     @ColumnDefault("1")
     private Boolean isActive = true;

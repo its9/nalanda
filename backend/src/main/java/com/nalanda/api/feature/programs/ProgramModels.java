@@ -8,7 +8,6 @@ import java.util.List;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
-
 record ProgramRequest(
         @NotBlank String batchNumber,
         @NotBlank String code,

@@ -26,20 +26,20 @@ class TrainingMasterServiceTest {
     void createsTrainingWithNormalizedCodeAndNullableFields() {
         JpaNativeQuery jdbc = mock(JpaNativeQuery.class);
         TrainingMasterResponse expected = new TrainingMasterResponse(17L, "SAFETY", "Safety Essentials",
-                null, 2, true);
+                null, 2, true, "Workshop");
         when(jdbc.queryForObject(contains("training_master"), eq(Integer.class), eq("SAFETY"))).thenReturn(0);
         when(jdbc.insertAndReturnId(contains("INSERT INTO training_master"), eq("SAFETY"),
-                eq("Safety Essentials"), isNull(), eq(2), eq(true))).thenReturn(17L);
+                eq("Safety Essentials"), isNull(), eq(2), eq(true), eq("Workshop"))).thenReturn(17L);
         when(jdbc.<TrainingMasterResponse>query(contains("WHERE training_id = ?"),
                 ArgumentMatchers.<NativeRowMapper<TrainingMasterResponse>>any(), eq(17L)))
                 .thenReturn(List.of(expected));
 
         TrainingMasterResponse result = new TrainingMasterService(jdbc).create(
-                new TrainingMasterRequest(" safety ", " Safety Essentials ", " ", 2, true));
+                new TrainingMasterRequest(" safety ", " Safety Essentials ", " ", 2, true, "Workshop"));
 
         assertEquals(expected, result);
         verify(jdbc).insertAndReturnId(contains("INSERT INTO training_master"), eq("SAFETY"),
-                eq("Safety Essentials"), isNull(), eq(2), eq(true));
+                eq("Safety Essentials"), isNull(), eq(2), eq(true), eq("Workshop"));
     }
 
     @Test
@@ -49,20 +49,20 @@ class TrainingMasterServiceTest {
 
         ConflictException exception = assertThrows(ConflictException.class,
                 () -> new TrainingMasterService(jdbc).create(
-                        new TrainingMasterRequest("safety", "Safety Essentials", null, null, true)));
+                        new TrainingMasterRequest("safety", "Safety Essentials", null, null, true, "Workshop")));
 
         assertEquals("Training code SAFETY already exists", exception.getMessage());
         verify(jdbc, never()).insertAndReturnId(anyString(), eq("SAFETY"), eq("Safety Essentials"),
-                isNull(), isNull(), eq(true));
+                isNull(), isNull(), eq(true), eq("Workshop"));
     }
 
     @Test
     void updatesTrainingDetails() {
         JpaNativeQuery jdbc = mock(JpaNativeQuery.class);
         TrainingMasterResponse existing = new TrainingMasterResponse(17L, "SAFETY", "Safety Essentials",
-                null, null, true);
+                null, null, true, "Workshop");
         TrainingMasterResponse updated = new TrainingMasterResponse(17L, "SAFETY", "Safety Refresher",
-                "Annual refresher", 1, false);
+                "Annual refresher", 1, false, "Workshop");
         when(jdbc.<TrainingMasterResponse>query(contains("WHERE training_id = ?"),
                 ArgumentMatchers.<NativeRowMapper<TrainingMasterResponse>>any(), eq(17L)))
                 .thenReturn(List.of(existing), List.of(updated));
@@ -70,18 +70,18 @@ class TrainingMasterServiceTest {
                 .thenReturn(0);
 
         TrainingMasterResponse result = new TrainingMasterService(jdbc).update(17L,
-                new TrainingMasterRequest("safety", "Safety Refresher", " Annual refresher ", 1, false));
+                new TrainingMasterRequest("safety", "Safety Refresher", " Annual refresher ", 1, false, "Workshop"));
 
         assertEquals(updated, result);
         verify(jdbc).update(contains("UPDATE training_master"), eq("SAFETY"), eq("Safety Refresher"),
-                eq("Annual refresher"), eq(1), eq(false), eq(17L));
+                eq("Annual refresher"), eq(1), eq(false), eq("Workshop"), eq(17L));
     }
 
     @Test
     void preventsDeletingTrainingUsedByAProgram() {
         JpaNativeQuery jdbc = mock(JpaNativeQuery.class);
         TrainingMasterResponse training = new TrainingMasterResponse(17L, "SAFETY", "Safety Essentials",
-                null, null, true);
+                null, null, true, "Workshop");
         when(jdbc.<TrainingMasterResponse>query(contains("WHERE training_id = ?"),
                 ArgumentMatchers.<NativeRowMapper<TrainingMasterResponse>>any(), eq(17L)))
                 .thenReturn(List.of(training));

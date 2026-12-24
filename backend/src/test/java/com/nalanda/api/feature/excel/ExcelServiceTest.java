@@ -102,12 +102,12 @@ class ExcelServiceTest {
     @Test
     void previewsTrainingMasterRowsFromCsv() {
         MockMultipartFile file = new MockMultipartFile("file", "training-master.csv", "text/csv",
-                ("Training Code,Training Name,Description,Repeat After (Years),Active\n"
-                + "TM-1,Safety,Annual course,3,TRUE\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                ("Training Code,Training Name,Program Type,Description,Repeat After (Years),Active\n"
+                + "TM-1,Safety,Certification,Annual course,3,TRUE\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
 
         assertEquals(List.of(
-                List.of("Training Code", "Training Name", "Description", "Repeat After (Years)", "Active"),
-                List.of("TM-1", "Safety", "Annual course", "3", "TRUE")),
+                List.of("Training Code", "Training Name", "Program Type", "Description", "Repeat After (Years)", "Active"),
+                List.of("TM-1", "Safety", "Certification", "Annual course", "3", "TRUE")),
                 service.previewTrainingMaster(file));
     }
 
@@ -117,14 +117,15 @@ class ExcelServiceTest {
         try (XSSFWorkbook workbook = new XSSFWorkbook(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             var sheet = workbook.createSheet("Training Master");
             var header = sheet.createRow(0);
-            String[] headers = {"Training Code", "Training Name", "Description", "Repeat After (Years)", "Active"};
+            String[] headers = {"Training Code", "Training Name", "Program Type", "Description", "Repeat After (Years)", "Active"};
             for (int index = 0; index < headers.length; index++) header.createCell(index).setCellValue(headers[index]);
             var training = sheet.createRow(1);
             training.createCell(0).setCellValue("TM-2");
             training.createCell(1).setCellValue("Electrical Safety");
-            training.createCell(2).setCellValue("Annual course");
-            training.createCell(3).setCellValue(3);
-            training.createCell(4).setCellValue("Active");
+            training.createCell(2).setCellValue("Certification");
+            training.createCell(3).setCellValue("Annual course");
+            training.createCell(4).setCellValue(3);
+            training.createCell(5).setCellValue("Active");
             workbook.write(output);
             content = output.toByteArray();
         }
@@ -132,8 +133,8 @@ class ExcelServiceTest {
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", content);
 
         assertEquals(List.of(
-                List.of("Training Code", "Training Name", "Description", "Repeat After (Years)", "Active"),
-                List.of("TM-2", "Electrical Safety", "Annual course", "3", "Active")),
+                List.of("Training Code", "Training Name", "Program Type", "Description", "Repeat After (Years)", "Active"),
+                List.of("TM-2", "Electrical Safety", "Certification", "Annual course", "3", "Active")),
                 service.previewTrainingMaster(file));
     }
 }

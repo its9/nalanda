@@ -1,11 +1,29 @@
 package com.nalanda.api.dashboard;
 
+import java.time.LocalDate;
+import java.util.Locale;
+
 
 /* HTTP adapter for dashboard controller endpoints; validates requests and delegates to the feature service. */
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 
 @RestController
 @RequestMapping("/dashboard")
@@ -36,6 +54,59 @@ public class DashboardController {
     @GetMapping("/certifications/details")
     public CertificationDetails certificationDetails() {
         return dashboardService.certificationDetails();
+    }
+
+    @PostMapping("/certifications/import")
+    public CertificationImportResponse importAllCertifiedEmployees(@RequestPart("file") MultipartFile file) {
+        return dashboardService.importAllCertifiedEmployees(file);
+    }
+
+    @GetMapping("/certifications/export")
+    public ResponseEntity<ByteArrayResource> exportAllCertifiedEmployees(
+            @RequestParam(defaultValue = "csv") String format) {
+        String normalizedFormat = format == null ? "csv" : format.trim().toLowerCase(Locale.ROOT);
+        byte[] content = dashboardService.exportAllCertifiedEmployees(normalizedFormat);
+        return certificationDownload(content, "certified-employees." + normalizedFormat, normalizedFormat);
+    }
+
+    @PostMapping("/certifications/programs/{programId}/employees")
+    public ResponseEntity<Void> addCertifiedEmployee(@PathVariable Long programId,
+            @Valid @RequestBody CertificationEmployeeRequest request) {
+        dashboardService.addCertifiedEmployee(programId, request);
+        return ResponseEntity.status(HttpStatus.CREATED).build();
+    }
+
+    @PostMapping("/certifications/programs/{programId}/employees/import")
+    public CertificationImportResponse importCertifiedEmployees(@PathVariable Long programId,
+            @RequestPart("file") MultipartFile file) {
+        return dashboardService.importCertifiedEmployees(programId, file);
+    }
+
+    @GetMapping("/certifications/programs/{programId}/employees/export")
+    public ResponseEntity<ByteArrayResource> exportCertifiedEmployees(@PathVariable Long programId,
+            @RequestParam(defaultValue = "csv") String format) {
+        String normalizedFormat = format == null ? "csv" : format.trim().toLowerCase(Locale.ROOT);
+        byte[] content = dashboardService.exportCertifiedEmployees(programId, normalizedFormat);
+        String filename = "certified-employees-" + programId + "." + normalizedFormat;
+        return certificationDownload(content, filename, normalizedFormat);
+    }
+
+    @GetMapping("/certifications/template")
+    public ResponseEntity<ByteArrayResource> certificationTemplate(
+            @RequestParam(defaultValue = "csv") String format) {
+        String normalizedFormat = format == null ? "csv" : format.trim().toLowerCase(Locale.ROOT);
+        byte[] content = dashboardService.exportCertificationTemplate(normalizedFormat);
+        return certificationDownload(content, "certification-template." + normalizedFormat, normalizedFormat);
+    }
+
+    private ResponseEntity<ByteArrayResource> certificationDownload(byte[] content, String filename, String format) {
+        MediaType contentType = format.equals("csv")
+                ? MediaType.parseMediaType("text/csv")
+                : MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        return ResponseEntity.ok()
+                .contentType(contentType)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                .body(new ByteArrayResource(content));
     }
 
     @GetMapping("/attendance")
@@ -93,14 +164,26 @@ public class DashboardController {
 
     }
 
-    public record CertificationDetails(long totalCertifiedEmployees, java.util.List<CertificationProgram> programs) {
+    public record CertificationDetails(long totalCertifiedEmployees, long recentlyCertifiedEmployees,
+            java.util.List<CertificationProgram> programs) {
     }
 
-    public record CertificationProgram(String certificationName, long certifiedCount,
+    public record CertificationEmployeeRequest(
+            @NotBlank @Pattern(regexp = "[0-9]+", message = "Employee ID must contain digits only")
+            @Size(max = 20) String employeeId,
+            @Size(max = 200) String employeeName) {
+    }
+
+    public record CertificationImportResponse(int imported, String message) {
+    }
+
+    public record CertificationProgram(Long programId, String certificationName, long certifiedCount,
+            long recentlyCertifiedCount,
             java.util.List<CertifiedEmployee> employees) {
     }
 
-    public record CertifiedEmployee(String employeeId, String employeeName, String sbu, String unit,
+    public record CertifiedEmployee(String employeeId, String employeeName, String designation, String belEmail,
+            String phone, String sbu, String unit, LocalDate joiningDate, LocalDate lastCertifiedDate,
             java.util.List<Integer> yearsCertified) {
     }
 

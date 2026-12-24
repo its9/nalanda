@@ -26,14 +26,21 @@ public class ProgramsRepository {
     }
 
     public List<String> types() {
-        return jdbc.query("SELECT type_name FROM program_types ORDER BY type_name",
-                (result, row) -> result.getString("type_name"));
+        return jdbc.query("""
+                SELECT DISTINCT TRIM(program_type) AS program_type
+                FROM training_master
+                WHERE program_type IS NOT NULL AND TRIM(program_type) <> ''
+                ORDER BY program_type
+                """, (result, row) -> result.getString("program_type"));
     }
 
     public List<ProgramResponse> list(String unit, String type, String status, Integer year, Integer month) {
         StringBuilder sql = new StringBuilder(selectSql()).append(" WHERE 1 = 1");
         List<Object> args = new ArrayList<>();
-        if (type != null && !type.isBlank()) { sql.append(" AND LOWER(pt.type_name) = LOWER(?)"); args.add(type); }
+        if (type != null && !type.isBlank()) {
+            sql.append(" AND LOWER(TRIM(tm.program_type)) = LOWER(?)");
+            args.add(type);
+        }
         if (status != null && !status.isBlank()) { sql.append(" AND LOWER(p.status) = LOWER(?)"); args.add(status); }
         if (year != null) { sql.append(" AND YEAR(p.start_date) = ?"); args.add(year); }
         if (month != null) { sql.append(" AND MONTH(p.start_date) = ?"); args.add(month); }
@@ -52,13 +59,13 @@ public class ProgramsRepository {
 
     @Transactional
     public ProgramResponse create(ProgramRequest request) {
-        Long programTypeId = findProgramTypeId(request.type());
+        resolveTrainingProgramType(request);
         LocalDate startDate = scheduleDate(request.startDate(), request.endDate(), request.status(), true);
         LocalDate endDate = scheduleDate(request.startDate(), request.endDate(), request.status(), false);
         int programDays = resolveProgramDays(startDate, endDate, request.programDays());
         Long id = jdbc.insertAndReturnId(
-                "INSERT INTO programs (batch_number, program_code, program_name, description, program_type_id, start_date, end_date, num_days, total_hours, status, training_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                request.batchNumber(), request.code(), request.name(), request.coordinator(), programTypeId,
+                "INSERT INTO programs (batch_number, program_code, program_name, description, start_date, end_date, num_days, total_hours, status, training_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                request.batchNumber(), request.code(), request.name(), request.coordinator(),
                 startDate, endDate, programDays, programDays * request.hoursPerDay(), request.status(),
                 request.trainingId());
         syncHall(id, request.hall(), startDate, endDate);
@@ -69,12 +76,12 @@ public class ProgramsRepository {
     @Transactional
     public ProgramResponse update(Long id, ProgramRequest request) {
         findById(id).orElseThrow(() -> new ResourceNotFoundException("Program not found: " + id));
-        Long programTypeId = findProgramTypeId(request.type());
+        resolveTrainingProgramType(request);
         LocalDate startDate = scheduleDate(request.startDate(), request.endDate(), request.status(), true);
         LocalDate endDate = scheduleDate(request.startDate(), request.endDate(), request.status(), false);
         int programDays = resolveProgramDays(startDate, endDate, request.programDays());
-        jdbc.update("UPDATE programs SET batch_number = ?, program_code = ?, program_name = ?, description = ?, program_type_id = ?, start_date = ?, end_date = ?, num_days = ?, total_hours = ?, status = ?, training_id = ? WHERE id = ?",
-            request.batchNumber(), request.code(), request.name(), request.coordinator(), programTypeId,
+        jdbc.update("UPDATE programs SET batch_number = ?, program_code = ?, program_name = ?, description = ?, start_date = ?, end_date = ?, num_days = ?, total_hours = ?, status = ?, training_id = ? WHERE id = ?",
+            request.batchNumber(), request.code(), request.name(), request.coordinator(),
                 startDate,
                 endDate,
                 programDays, programDays * request.hoursPerDay(), request.status(), request.trainingId(), id);
@@ -93,16 +100,24 @@ public class ProgramsRepository {
         return findById(id).orElseThrow();
     }
 
-    private Long findProgramTypeId(String value) {
-        return jdbc.query("SELECT id FROM program_types WHERE LOWER(type_name) = LOWER(?) LIMIT 1",
-                (result, row) -> result.getLong("id"), value).stream().findFirst()
-                .orElseThrow(() -> new ResourceNotFoundException("Program type not found: " + value));
+    private void resolveTrainingProgramType(ProgramRequest request) {
+        String trainingType = jdbc.query("""
+                SELECT program_type
+                FROM training_master
+                WHERE training_id = ?
+                """, (result, row) -> result.getString("program_type"), request.trainingId())
+                .stream().findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Training master record not found: " + request.trainingId()));
+        if (trainingType == null || trainingType.isBlank()) {
+            throw new IllegalArgumentException("The selected Training Master record has no program type");
+        }
     }
 
     private String selectSql() {
         return """
                 SELECT p.id, p.batch_number, p.program_code, p.program_name, p.description, p.training_id,
-                       pt.type_name AS program_type,
+                       tm.program_type AS program_type,
                        CASE WHEN p.status = 'CANCELLED' THEN 'CANCELLED'
                             WHEN p.status = 'PLANNED' THEN 'PLANNED'
                             WHEN p.start_date IS NOT NULL AND p.end_date IS NOT NULL AND CURRENT_DATE > p.end_date THEN 'COMPLETED'
@@ -114,7 +129,7 @@ public class ProgramsRepository {
                                  FROM program_eligible_designations pd WHERE pd.program_id = p.id), '')
                            AS eligible_designations
                 FROM programs p
-                JOIN program_types pt ON pt.id = p.program_type_id
+                LEFT JOIN training_master tm ON tm.training_id = p.training_id
                 LEFT JOIN program_halls ph ON ph.program_id = p.id
                 LEFT JOIN halls h ON h.id = ph.hall_id
                 """;

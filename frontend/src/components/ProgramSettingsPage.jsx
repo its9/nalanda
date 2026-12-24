@@ -14,24 +14,6 @@ import {
 } from '../api/dashboardApi'
 import ConfirmDialog from './ConfirmDialog'
 
-const initialCategories = [
-  { id: 1, name: 'Technical', description: 'Technical skill development', status: 'Active' },
-  { id: 2, name: 'Safety', description: 'Safety and compliance training', status: 'Active' },
-  { id: 3, name: 'Leadership', description: 'Leadership and management', status: 'Active' },
-  { id: 4, name: 'Behavioural', description: 'Soft skills and behavioural training', status: 'Active' },
-  { id: 5, name: 'Domain Specific', description: 'Domain specific knowledge', status: 'Active' },
-  { id: 6, name: 'Mandatory', description: 'Mandatory training programs', status: 'Active' },
-]
-
-const initialTypes = [
-  { id: 1, type: 'Workshop', description: 'Hands-on training', status: 'Active' },
-  { id: 2, type: 'Seminar', description: 'Knowledge sharing session', status: 'Active' },
-  { id: 3, type: 'Training', description: 'Regular training program', status: 'Active' },
-  { id: 4, type: 'Awareness', description: 'Awareness programs', status: 'Active' },
-  { id: 5, type: 'Certification', description: 'Certification program', status: 'Active' },
-  { id: 6, type: 'Orientation', description: 'New joiner orientation', status: 'Active' },
-]
-
 const initialRules = {
   requireNominationApproval: true,
   limitParticipants: true,
@@ -47,25 +29,31 @@ const initialDefaults = {
   startTime: '09:00',
   endTime: '17:00',
   hall: '',
-  category: '',
-  type: '',
 }
 
 const initialCodeFormat = {
   prefix: 'TRG',
-  categoryCode: 'TECH',
   year: new Date().getFullYear(),
   sequenceLength: 3,
 }
 
-const initialStatuses = ['Planned', 'Ongoing', 'Completed', 'Cancelled', 'Postponed']
+const initialProgramTypes = [
+  { id: 1, name: 'Workshop', description: 'Hands-on training' },
+  { id: 2, name: 'Seminar', description: 'Knowledge sharing session' },
+  { id: 3, name: 'Training', description: 'Regular training program' },
+  { id: 4, name: 'Awareness', description: 'Awareness programs' },
+  { id: 5, name: 'Certification', description: 'Certification program' },
+  { id: 6, name: 'Orientation', description: 'New joiner orientation' },
+]
+
+const initialStatuses = ['Planned', 'Upcoming', 'Ongoing', 'Completed', 'Cancelled', 'Postponed']
 const standardRepeatIntervals = [1, 2, 3, 5, 10]
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080/api'
 const settingsCards = [
   { title: 'General', icon: '⚙', description: 'Manage general application settings.' },
-  { title: 'Program Settings', icon: '▣', description: 'Configure program categories, types, and defaults.' },
+  { title: 'Program Settings', icon: '▣', description: 'Configure program type options and defaults.' },
   { title: 'Units', icon: '◈', description: 'Manage organizational units.' },
-  { title: 'Training Master', icon: '📚', description: 'Manage reusable training courses.' },
+  { title: 'Training Master', icon: '📚', description: 'Manage reusable training courses and the program type assigned to each course.' },
   { title: 'Nomination Settings', icon: '📝', description: 'Configure nomination rules and approvals.' },
   { title: 'Attendance Settings', icon: '✓', description: 'Configure attendance rules.' },
   { title: 'Hall Settings', icon: '🏛', description: 'Configure halls and availability.' },
@@ -125,7 +113,7 @@ function parseCsv(content) {
 }
 
 function exportTrainingMaster(trainings, filename = 'training-master.csv') {
-  const headers = ['Training Code', 'Training Name', 'Description', 'Repeat After (Years)', 'Active']
+  const headers = ['Training Code', 'Training Name', 'Program Type', 'Description', 'Repeat After (Years)', 'Active']
   const csvCell = (value) => {
     const text = String(value ?? '')
     const safeText = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text
@@ -134,6 +122,7 @@ function exportTrainingMaster(trainings, filename = 'training-master.csv') {
   const rows = trainings.map((training) => [
     training.code,
     training.name,
+    training.programType,
     training.description,
     training.repeatAfterYears,
     training.active ? 'TRUE' : 'FALSE',
@@ -149,8 +138,7 @@ function exportTrainingMaster(trainings, filename = 'training-master.csv') {
 
 function ProgramSettingsPage({ onNavigateToModule }) {
   const [activeTab, setActiveTab] = useState(null)
-  const [categories, setCategories] = useState(initialCategories)
-  const [types, setTypes] = useState(initialTypes)
+  const [programTypes, setProgramTypes] = useState([])
   const [rules, setRules] = useState(initialRules)
   const [defaults, setDefaults] = useState(initialDefaults)
   const [codeFormat, setCodeFormat] = useState(initialCodeFormat)
@@ -191,12 +179,26 @@ function ProgramSettingsPage({ onNavigateToModule }) {
   useEffect(() => {
     getSettings('program')
       .then(({ values = {} }) => {
-        setCategories(values.categories || initialCategories)
-        setTypes(values.types || initialTypes)
+        const configuredTypes = Array.isArray(values.programTypes) && values.programTypes.length
+          ? values.programTypes
+          : Array.isArray(values.types) && values.types.length
+            ? values.types
+            : initialProgramTypes
+        setProgramTypes(configuredTypes.map((item, index) => ({
+          id: item.id ?? index + 1,
+          name: String(item.name ?? item.type ?? '').trim(),
+          description: item.description || '',
+        })).filter((item) => item.name))
         setRules({ ...initialRules, ...(values.rules || {}) })
-        setDefaults({ ...initialDefaults, ...(values.defaults || {}) })
-        setCodeFormat({ ...initialCodeFormat, ...(values.codeFormat || {}) })
-        setStatuses(values.statuses || initialStatuses)
+        const storedDefaults = { ...initialDefaults, ...(values.defaults || {}) }
+        delete storedDefaults.type
+        delete storedDefaults.category
+        setDefaults(storedDefaults)
+        const storedCodeFormat = { ...initialCodeFormat, ...(values.codeFormat || {}) }
+        delete storedCodeFormat.categoryCode
+        setCodeFormat(storedCodeFormat)
+        const storedStatuses = Array.isArray(values.statuses) ? values.statuses : []
+        setStatuses([...new Set([...initialStatuses, ...storedStatuses])])
       })
       .catch((requestError) => setError(requestError.message))
       .finally(() => setLoading(false))
@@ -216,19 +218,29 @@ function ProgramSettingsPage({ onNavigateToModule }) {
     }
   }
 
-  const persist = (changes, section) => save(section, { categories, types, rules, defaults, codeFormat, statuses, ...changes })
+  const persist = (changes, section) => save(section, {
+    programTypes, rules, defaults, codeFormat, statuses, ...changes,
+  })
 
-  const openMasterDataForm = (kind, row = null) => {
+  const addProgramStatus = () => {
+    const status = window.prompt('New program status')
+    const normalizedStatus = status?.trim()
+    if (!normalizedStatus || statuses.some((item) => item.toLowerCase() === normalizedStatus.toLowerCase())) return
+    const nextStatuses = [...statuses, normalizedStatus]
+    setStatuses(nextStatuses)
+    persist({ statuses: nextStatuses }, 'Program statuses')
+  }
+
+  const openMasterDataForm = (row = null) => {
     setMasterDataForm({
-      kind,
       id: row?.id ?? null,
-      name: row ? (kind === 'category' ? row.name : row.type) : '',
+      name: row?.name || '',
       description: row?.description || '',
     })
     setMasterDataFormError('')
   }
 
-  const saveMasterDataForm = (event) => {
+  const saveMasterDataForm = async (event) => {
     event.preventDefault()
     const name = masterDataForm.name.trim()
     if (!name) {
@@ -236,64 +248,47 @@ function ProgramSettingsPage({ onNavigateToModule }) {
       return
     }
 
-    const isCategory = masterDataForm.kind === 'category'
-    const key = isCategory ? 'name' : 'type'
-    const collection = isCategory ? categories : types
-    const next = masterDataForm.id === null
-      ? [...collection, { id: Date.now(), [key]: name, description: masterDataForm.description.trim(), status: 'Active' }]
-      : collection.map((item) => item.id === masterDataForm.id
-        ? { ...item, [key]: name, description: masterDataForm.description.trim() }
-        : item)
-
-    if (isCategory) {
-      setCategories(next)
-      persist({ categories: next }, 'Category')
-    } else {
-      setTypes(next)
-      persist({ types: next }, 'Program type')
+    if (programTypes.some((item) => item.id !== masterDataForm.id
+      && item.name.toLowerCase() === name.toLowerCase())) {
+      setMasterDataFormError('This program type already exists.')
+      return
     }
+
+    const next = masterDataForm.id === null
+      ? [...programTypes, { id: Date.now(), name, description: masterDataForm.description.trim() }]
+      : programTypes.map((item) => item.id === masterDataForm.id
+        ? { ...item, name, description: masterDataForm.description.trim() }
+        : item)
+    setProgramTypes(next)
+    persist({ programTypes: next }, 'Program Type')
     setMasterDataForm(null)
     setMasterDataFormError('')
   }
 
-  const addCategory = () => openMasterDataForm('category')
-  const editCategory = (row) => openMasterDataForm('category', row)
-  const addType = () => openMasterDataForm('type')
-  const editType = (row) => openMasterDataForm('type', row)
+  const addProgramType = () => openMasterDataForm()
+  const editProgramType = (row) => openMasterDataForm(row)
 
-  const deleteCategory = (id) => {
-    const item = categories.find((category) => category.id === id)
-    if (item) setDeleteTarget({ kind: 'category', id, name: item.name })
-  }
-
-  const deleteType = (id) => {
-    const item = types.find((type) => type.id === id)
-    if (item) setDeleteTarget({ kind: 'type', id, name: item.type })
+  const deleteProgramType = (id) => {
+    const item = programTypes.find((programType) => programType.id === id)
+    if (item) setDeleteTarget({ id, name: item.name })
   }
 
   const confirmMasterDataDelete = () => {
     if (!deleteTarget) return
-    const isCategory = deleteTarget.kind === 'category'
-    if (isCategory) {
-      const next = categories.filter((item) => item.id !== deleteTarget.id)
-      setCategories(next)
-      persist({ categories: next }, 'Category')
-    } else {
-      const next = types.filter((item) => item.id !== deleteTarget.id)
-      setTypes(next)
-      persist({ types: next }, 'Program type')
-    }
+    const next = programTypes.filter((item) => item.id !== deleteTarget.id)
+    setProgramTypes(next)
+    persist({ programTypes: next }, 'Program Type')
     setDeleteTarget(null)
   }
 
-  const preview = useMemo(() => `${codeFormat.prefix}-${codeFormat.categoryCode}-${codeFormat.year}-${'1'.padStart(Number(codeFormat.sequenceLength) || 1, '0')}`, [codeFormat])
+  const preview = useMemo(() => `${codeFormat.prefix}-${codeFormat.year}-${'1'.padStart(Number(codeFormat.sequenceLength) || 1, '0')}`, [codeFormat])
 
   if (loading) return <section className="program-settings-page"><p className="empty-table">Loading settings from the database...</p></section>
 
   return (
     <section className="program-settings-page">
       <div className="settings-page-header">
-        <div className="settings-title-wrap"><div className="settings-icon">⚙</div><div><h2>{activeTab === 'Units' ? 'Unit Management' : activeTab === 'Training Master' ? 'Training Master' : activeTab || 'Settings'}</h2><p>{activeTab === 'Units' ? 'Add organizational units used by employees and SBU management.' : activeTab === 'Training Master' ? 'Manage reusable training courses and their renewal intervals.' : activeTab ? 'Configure program categories, default values, approval workflow and other program related settings.' : 'Choose an area to manage application settings.'}</p></div></div>
+        <div className="settings-title-wrap"><div className="settings-icon">⚙</div><div><h2>{activeTab === 'Units' ? 'Unit Management' : activeTab === 'Training Master' ? 'Training Master' : activeTab || 'Settings'}</h2><p>{activeTab === 'Units' ? 'Add organizational units used by employees and SBU management.' : activeTab === 'Training Master' ? 'Manage reusable training courses, renewal intervals, and the program type assigned to each course.' : activeTab === 'Program Settings' ? 'Configure program type options, defaults, approval workflow and other program settings.' : activeTab ? 'Configure approval workflow and other application settings.' : 'Choose an area to manage application settings.'}</p></div></div>
         <div className="settings-breadcrumb">{activeTab ? <>Settings {'>'} {activeTab}</> : 'Settings'}</div>
       </div>
       {activeTab ? (
@@ -315,15 +310,36 @@ function ProgramSettingsPage({ onNavigateToModule }) {
         </nav>
       )}
       {activeTab === 'Units' && <UnitSettings />}
-      {activeTab === 'Training Master' && <TrainingMasterSettings />}
+      {activeTab === 'Training Master' && <>
+        {message && <p className="settings-feedback success-message">{message}</p>}
+        {error && <p className="settings-feedback error-message">{error}</p>}
+        <TrainingMasterSettings programTypes={programTypes} />
+      </>}
       {activeTab && activeTab !== 'Program Settings' && activeTab !== 'Units' && activeTab !== 'Training Master' && <SettingsSection tab={activeTab} />}
       {activeTab === 'Program Settings' && <>
       {message && <p className="settings-feedback success-message">{message}</p>}
       {error && <p className="settings-feedback error-message">{error}</p>}
 
-      <div className="settings-top-grid">
-        <SettingsTable title="Program Categories" addLabel="Add Category" rows={categories} nameKey="name" onAdd={addCategory} onEdit={editCategory} onDelete={deleteCategory} />
-        <SettingsTable title="Program Types" addLabel="Add Program Type" rows={types} nameKey="type" onAdd={addType} onEdit={editType} onDelete={deleteType} />
+      <div className="settings-card compact-card program-bulk-actions-card">
+        <div className="bulk-actions program-bulk-actions">
+          <button type="button" className="action-button" onClick={() => document.getElementById('program-settings-import').click()}>Import Programs (Excel)</button>
+          <button type="button" className="action-button" onClick={() => download('/export/programs', 'programs.csv')}>Export Programs (Excel)</button>
+          <input id="program-settings-import" hidden type="file" accept=".csv,.xlsx,.xls" onChange={async (event) => { const file = event.target.files?.[0]; if (!file) return; const body = new FormData(); body.append('file', file); const response = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:8080/api'}/import/programs`, { method: 'POST', body }); if (!response.ok) setError(`Import failed: ${response.status}`); else setMessage('Programs imported successfully.'); event.target.value = '' }} />
+        </div>
+      </div>
+
+      <SettingsTable title="Program Types" addLabel="Add Program Type" rows={programTypes} onAdd={addProgramType} onEdit={editProgramType} onDelete={deleteProgramType} />
+
+      <div className="settings-status-grid">
+        <div className="settings-card compact-card">
+          <div className="card-header"><h3>Program Status</h3></div>
+          <div className="status-buttons">
+            {statuses.map((status) => (
+              <span key={status} className={`status-chip ${status.toLowerCase()}`}>{status}</span>
+            ))}
+          </div>
+          <button type="button" className="secondary-btn" onClick={addProgramStatus}>Manage Statuses</button>
+        </div>
       </div>
 
       <div className="settings-bottom-grid">
@@ -334,8 +350,6 @@ function ProgramSettingsPage({ onNavigateToModule }) {
             <Field label="Default Start Time" type="time" value={defaults.startTime} onChange={(value) => setDefaults({ ...defaults, startTime: value })} />
             <Field label="Default End Time" type="time" value={defaults.endTime} onChange={(value) => setDefaults({ ...defaults, endTime: value })} />
             <Field label="Default Hall" value={defaults.hall} onChange={(value) => setDefaults({ ...defaults, hall: value })} placeholder="Select Hall" />
-            <Field label="Default Program Category" value={defaults.category} onChange={(value) => setDefaults({ ...defaults, category: value })} placeholder="Select Category" />
-            <Field label="Default Program Type" value={defaults.type} onChange={(value) => setDefaults({ ...defaults, type: value })} placeholder="Select Type" />
           </div>
           <button type="button" className="primary-btn wide-btn" disabled={saving === 'Default settings'} onClick={() => persist({ defaults }, 'Default settings')}>{saving === 'Default settings' ? 'Saving...' : 'Save Default Settings'}</button>
         </div>
@@ -353,30 +367,14 @@ function ProgramSettingsPage({ onNavigateToModule }) {
           <div className="card-header"><h3>Program Code Format</h3></div>
           <div className="code-format-body">
             <label><span>Code Preview</span><div className="preview-box">{preview}</div></label>
-            <div className="format-row"><Field label="Prefix" value={codeFormat.prefix} onChange={(value) => setCodeFormat({ ...codeFormat, prefix: value.toUpperCase() })} /><Field label="Category Code" value={codeFormat.categoryCode} onChange={(value) => setCodeFormat({ ...codeFormat, categoryCode: value.toUpperCase() })} /></div>
-            <div className="format-row"><Field label="Year" type="number" value={codeFormat.year} onChange={(value) => setCodeFormat({ ...codeFormat, year: Number(value) })} /><Field label="Sequence Length" type="number" value={codeFormat.sequenceLength} onChange={(value) => setCodeFormat({ ...codeFormat, sequenceLength: Number(value) })} /></div>
+            <div className="format-row"><Field label="Prefix" value={codeFormat.prefix} onChange={(value) => setCodeFormat({ ...codeFormat, prefix: value.toUpperCase() })} /><Field label="Year" type="number" value={codeFormat.year} onChange={(value) => setCodeFormat({ ...codeFormat, year: Number(value) })} /></div>
+            <div className="format-row"><Field label="Sequence Length" type="number" value={codeFormat.sequenceLength} onChange={(value) => setCodeFormat({ ...codeFormat, sequenceLength: Number(value) })} /></div>
             <div className="code-note">Program code will be generated automatically using the saved format.</div>
           </div>
           <button type="button" className="primary-btn wide-btn" disabled={saving === 'Code format'} onClick={() => persist({ codeFormat }, 'Code format')}>{saving === 'Code format' ? 'Saving...' : 'Save Format'}</button>
         </div>
       </div>
 
-      <div className="settings-status-grid">
-        <div className="settings-card compact-card">
-          <div className="card-header"><h3>Program Status</h3></div>
-          <div className="status-buttons">{statuses.map((status) => <button key={status} type="button" className={`status-chip ${status.toLowerCase()}`} onClick={() => window.alert(`${status} is an available program status.`)}>{status}</button>)}</div>
-          <button type="button" className="secondary-btn" onClick={() => { const status = window.prompt('New status name'); if (status?.trim() && !statuses.includes(status.trim())) { const next = [...statuses, status.trim()]; setStatuses(next); persist({ statuses: next }, 'Statuses') } }}>Manage Statuses</button>
-        </div>
-        <div className="settings-card compact-card">
-          <div className="card-header"><h3>Bulk Actions</h3></div>
-          <div className="bulk-actions">
-            <button type="button" className="action-button" onClick={() => document.getElementById('program-settings-import').click()}>Import Programs (Excel)</button>
-            <button type="button" className="action-button" onClick={() => download('/export/programs', 'programs.csv')}>Export Programs (Excel)</button>
-            <button type="button" className="action-button" onClick={() => download('/templates/programs', 'programs-template.csv')}>Download Template</button>
-            <input id="program-settings-import" hidden type="file" accept=".csv,.xlsx,.xls" onChange={async (event) => { const file = event.target.files?.[0]; if (!file) return; const body = new FormData(); body.append('file', file); const response = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:8080/api'}/import/programs`, { method: 'POST', body }); if (!response.ok) setError(`Import failed: ${response.status}`); else setMessage('Programs imported successfully.'); event.target.value = '' }} />
-          </div>
-        </div>
-      </div>
       </>}
       {masterDataForm && (
         <div className="employee-modal-backdrop settings-master-data-backdrop" role="presentation">
@@ -389,15 +387,16 @@ function ProgramSettingsPage({ onNavigateToModule }) {
           >
             <div className="panel-title">
               <span id="master-data-form-title" className="panel-label">
-                {masterDataForm.id === null ? 'Add' : 'Edit'} {masterDataForm.kind === 'category' ? 'Category' : 'Program Type'}
+                {masterDataForm.id === null ? 'Add' : 'Edit'} Program Type
               </span>
               <button type="button" className="close-detail" aria-label="Close editor" onClick={() => setMasterDataForm(null)}>×</button>
             </div>
             <label>
-              <span>{masterDataForm.kind === 'category' ? 'Category Name' : 'Program Type'} <span className="required-mark" aria-hidden="true">*</span></span>
+              <span>Program Type <span className="required-mark" aria-hidden="true">*</span></span>
               <input
                 autoFocus
                 required
+                maxLength={50}
                 value={masterDataForm.name}
                 onChange={(event) => {
                   setMasterDataForm({ ...masterDataForm, name: event.target.value })
@@ -415,14 +414,14 @@ function ProgramSettingsPage({ onNavigateToModule }) {
             {masterDataFormError && <p className="field-warning" role="alert">{masterDataFormError}</p>}
             <div className="unit-form-actions">
               <button type="button" className="secondary-btn" onClick={() => setMasterDataForm(null)}>Cancel</button>
-              <button type="submit" className="primary-btn">Save</button>
+              <button type="submit" className="primary-btn" disabled={Boolean(saving)}>{saving ? 'Saving...' : 'Save'}</button>
             </div>
           </form>
         </div>
       )}
       {deleteTarget && (
         <ConfirmDialog
-          title={`Delete ${deleteTarget.kind === 'category' ? 'Category' : 'Program Type'}?`}
+          title="Delete Program Type?"
           message={`Delete "${deleteTarget.name}"? This action cannot be undone.`}
           onCancel={() => setDeleteTarget(null)}
           onConfirm={confirmMasterDataDelete}
@@ -567,11 +566,12 @@ function UnitSettings() {
   )
 }
 
-function TrainingMasterSettings() {
+function TrainingMasterSettings({ programTypes }) {
   const [trainings, setTrainings] = useState([])
   const [form, setForm] = useState({
     code: '',
     name: '',
+    programType: '',
     description: '',
     repeatAfterYears: '',
     active: true,
@@ -592,7 +592,13 @@ function TrainingMasterSettings() {
 
   useEffect(() => {
     getTrainingMaster()
-      .then((response) => setTrainings(response.items || []))
+      .then((response) => {
+        const items = response.items || []
+        setTrainings(items)
+        if (items.some((item) => !Object.hasOwn(item, 'programType'))) {
+          setError('The backend is outdated and does not return Program Type. Restart it before saving Training Master records.')
+        }
+      })
       .catch((requestError) => setError(requestError.message))
       .finally(() => setLoading(false))
   }, [])
@@ -613,12 +619,16 @@ function TrainingMasterSettings() {
         ...form,
         code: form.code.trim().toUpperCase(),
         name: form.name.trim(),
+        programType: form.programType.trim(),
         description: form.description.trim() || null,
         repeatAfterYears: form.repeatAfterYears === '' ? null : Number(form.repeatAfterYears),
       }
       const training = editingTraining
         ? await updateTrainingMaster(editingTraining.id, request)
         : await createTrainingMaster(request)
+      if (training.programType !== request.programType) {
+        throw new Error('The backend did not save the selected Program Type. Restart it and try again.')
+      }
       setTrainings((current) => (editingTraining
         ? current.map((item) => item.id === training.id ? training : item)
         : [...current, training]).sort((first, second) => first.name.localeCompare(second.name)))
@@ -634,7 +644,7 @@ function TrainingMasterSettings() {
   function resetForm() {
     setEditingTraining(null)
     setCustomRepeatInterval(false)
-    setForm({ code: '', name: '', description: '', repeatAfterYears: '', active: true })
+    setForm({ code: '', name: '', programType: '', description: '', repeatAfterYears: '', active: true })
   }
 
   function editTraining(training) {
@@ -642,6 +652,7 @@ function TrainingMasterSettings() {
     setForm({
       code: training.code,
       name: training.name,
+      programType: training.programType || '',
       description: training.description || '',
       repeatAfterYears: training.repeatAfterYears == null ? '' : String(training.repeatAfterYears),
       active: training.active,
@@ -699,6 +710,7 @@ function TrainingMasterSettings() {
       const column = (...names) => headers.findIndex((header) => names.includes(header))
       const codeColumn = column('code', 'trainingcode')
       const nameColumn = column('name', 'trainingname')
+      const programTypeColumn = column('programtype', 'type')
       const descriptionColumn = column('description')
       const repeatColumn = column('repeatafteryears')
       const activeColumn = column('active', 'status')
@@ -717,6 +729,7 @@ function TrainingMasterSettings() {
         const value = (columnIndex) => columnIndex < 0 ? '' : String(row[columnIndex] || '').trim()
         const code = value(codeColumn).toUpperCase()
         const name = value(nameColumn)
+        const programTypeValue = value(programTypeColumn)
         const description = value(descriptionColumn)
         const repeatValue = value(repeatColumn)
         const activeValue = value(activeColumn).toLowerCase()
@@ -725,6 +738,9 @@ function TrainingMasterSettings() {
         if (code) seenCodes.add(code)
         if (!code || !name) issues.push('Training Code and Training Name are required.')
         if (code.length > 50 || name.length > 200) issues.push('Code must be at most 50 characters and name at most 200.')
+        const configuredType = programTypes.find((item) => item.name.toLowerCase() === programTypeValue.toLowerCase())
+        if (!programTypeValue) issues.push('Program Type is required.')
+        else if (!configuredType) issues.push(`Program Type "${programTypeValue}" is not configured in Program Settings.`)
 
         let repeatAfterYears = null
         if (repeatValue) {
@@ -754,6 +770,7 @@ function TrainingMasterSettings() {
           record: index + 1,
           code,
           name,
+          programType: configuredType?.name || programTypeValue,
           description: description || null,
           repeatAfterYears,
           active: activeValue ? activeValues[activeValue] : true,
@@ -792,6 +809,7 @@ function TrainingMasterSettings() {
         await createTrainingMaster({
           code: row.code,
           name: row.name,
+          programType: row.programType,
           description: row.description,
           repeatAfterYears: row.repeatAfterYears,
           active: row.active,
@@ -878,6 +896,14 @@ function TrainingMasterSettings() {
         <input required maxLength={50} value={form.code} onChange={(event) => setForm({ ...form, code: event.target.value.toUpperCase() })} />
       </label>
       <label>
+        <span>Program Type <span className="required-mark" aria-hidden="true">*</span></span>
+        <select required value={form.programType} onChange={(event) => setForm({ ...form, programType: event.target.value })}>
+          <option value="">Select Program Type</option>
+          {programTypes.map((programType) => <option key={programType.id} value={programType.name}>{programType.name}</option>)}
+        </select>
+        {!programTypes.length && <small className="form-error">Add a program type in Program Settings before creating training records.</small>}
+      </label>
+      <label>
         <span>Repeat After (Years)</span>
         <select
           value={customRepeatInterval ? 'custom' : form.repeatAfterYears}
@@ -911,13 +937,14 @@ function TrainingMasterSettings() {
       {error && <p className="settings-feedback error-message" role="alert">{error}</p>}
       {message && !editingTraining && <p className="settings-feedback success-message" role="status">{message}</p>}
       <div className="unit-form-actions">
-        <button type="submit" className="primary-btn" disabled={saving}>{saving ? 'Saving...' : editingTraining ? 'Save Changes' : 'Add Training'}</button>
+        <button type="submit" className="primary-btn" disabled={saving || !programTypes.length}>{saving ? 'Saving...' : editingTraining ? 'Save Changes' : 'Add Training'}</button>
         {editingTraining && <button type="button" className="action-secondary" onClick={() => { resetForm(); setError(''); setMessage('') }} disabled={saving}>Cancel</button>}
       </div>
     </form>
   )
 
   return (
+    <>
     <div className="settings-top-grid unit-settings-grid">
       {!editingTraining && <div className="settings-card settings-card-large">
         <div className="card-header"><h3>Add Training</h3></div>
@@ -941,10 +968,11 @@ function TrainingMasterSettings() {
           {loading ? <p className="empty-table">Loading training records...</p>
             : error && !trainings.length ? <p className="empty-table">{error}</p>
               : trainings.length ? <table>
-              <thead><tr><th>Training Name</th><th>Code</th><th>Description</th><th>Repeat (Years)</th><th>Status</th><th>Actions</th></tr></thead>
+              <thead><tr><th>Training Name</th><th>Code</th><th>Program Type</th><th>Description</th><th>Repeat (Years)</th><th>Status</th><th>Actions</th></tr></thead>
                 <tbody>{trainings.map((training) => <tr key={training.id}>
                   <td>{training.name}</td>
                   <td>{training.code || '-'}</td>
+                  <td>{training.programType || '-'}</td>
                 <td>{training.description || '-'}</td>
                   <td>{training.repeatAfterYears ?? '-'}</td>
                   <td><span className={`status-pill ${training.active ? 'success' : ''}`}>{training.active ? 'Active' : 'Inactive'}</span></td>
@@ -957,6 +985,7 @@ function TrainingMasterSettings() {
                 : <p className="empty-table">No training records found. Add the first training using the form.</p>}
         </div>
       </div>
+    </div>
       {deleteTarget && <ConfirmDialog
         message={`Delete ${deleteTarget.name}? It cannot be deleted while programs use it.`}
         onCancel={() => setDeleteTarget(null)}
@@ -1002,7 +1031,7 @@ function TrainingMasterSettings() {
           </div>
         </form>
       </div>}
-    </div>
+    </>
   )
 }
 
@@ -1175,8 +1204,8 @@ function Field({ label, type = 'text', value, onChange, placeholder }) {
   return <label><span>{label}</span><input type={type} value={value ?? ''} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} /></label>
 }
 
-function SettingsTable({ title, addLabel, rows, nameKey, onAdd, onEdit, onDelete }) {
-  return <div className="settings-card settings-card-large"><div className="card-header"><h3>{title}</h3><button type="button" className="primary-small-btn" onClick={onAdd}>+ {addLabel}</button></div><div className="table-wrap"><table><thead><tr><th>#</th><th>{nameKey === 'name' ? 'Category Name' : 'Program Type'}</th><th>Description</th><th>Status</th><th>Actions</th></tr></thead><tbody>{rows.map((row, index) => <tr key={row.id}><td>{index + 1}</td><td>{row[nameKey]}</td><td>{row.description}</td><td><span className="status-pill success">{row.status}</span></td><td className="action-cell"><button type="button" className="icon-btn edit" aria-label={`Edit ${row[nameKey]}`} onClick={() => onEdit(row)}>✎</button><button type="button" className="icon-btn delete" aria-label={`Delete ${row[nameKey]}`} onClick={() => onDelete(row.id)}>🗑</button></td></tr>)}</tbody></table></div></div>
+function SettingsTable({ title, addLabel, rows, onAdd, onEdit, onDelete }) {
+  return <div className="settings-card settings-card-large"><div className="card-header"><h3>{title}</h3><button type="button" className="primary-small-btn" onClick={onAdd}>+ {addLabel}</button></div><div className="table-wrap"><table><thead><tr><th>#</th><th>Program Type</th><th>Description</th><th>Actions</th></tr></thead><tbody>{rows.map((row, index) => <tr key={row.id}><td>{index + 1}</td><td>{row.name}</td><td>{row.description}</td><td className="action-cell"><button type="button" className="icon-btn edit" aria-label={`Edit ${row.name}`} onClick={() => onEdit(row)}>✎</button><button type="button" className="icon-btn delete" aria-label={`Delete ${row.name}`} onClick={() => onDelete(row.id)}>🗑</button></td></tr>)}</tbody></table></div></div>
 }
 
 export default ProgramSettingsPage

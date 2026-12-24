@@ -16,7 +16,8 @@ class TrainingMasterControllerTest {
     void exportsTrainingMasterRecordsAsExcelWorkbook() throws Exception {
         TrainingMasterService service = mock(TrainingMasterService.class);
         when(service.list()).thenReturn(new TrainingMasterListResponse(
-                List.of(new TrainingMasterResponse(1L, "TM-1", "Safety", "Annual course", 3, true)), 1));
+                List.of(new TrainingMasterResponse(1L, "TM-1", "Safety", "Annual course", 3, true,
+                        "Certification")), 1));
         TrainingMasterController controller = new TrainingMasterController(service);
 
         var response = controller.exportExcel();
@@ -28,6 +29,8 @@ class TrainingMasterControllerTest {
             assertEquals("Training Code", sheet.getRow(0).getCell(0).getStringCellValue());
             assertEquals("TM-1", sheet.getRow(1).getCell(0).getStringCellValue());
             assertEquals("Safety", sheet.getRow(1).getCell(1).getStringCellValue());
+            assertEquals("Program Type", sheet.getRow(0).getCell(2).getStringCellValue());
+            assertEquals("Certification", sheet.getRow(1).getCell(2).getStringCellValue());
         }
     }
 }

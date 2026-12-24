@@ -1,4 +1,3 @@
-com/nalanda/api/dashboard/DashboardService$UnitEmployeeCount.class
 com/nalanda/api/feature/nominations/NominationResponse.class
 com/nalanda/api/feature/users/UserActionResponse.class
 com/nalanda/api/feature/reports/ReportResponse.class
@@ -39,7 +38,6 @@ com/nalanda/api/feature/halls/HallsService.class
 com/nalanda/api/feature/documents/DocumentListResponse.class
 com/nalanda/api/feature/notifications/NotificationsController.class
 com/nalanda/api/feature/employees/EmployeeResponse.class
-com/nalanda/api/dashboard/DashboardService.class
 com/nalanda/api/feature/notifications/NotificationRequest.class
 com/nalanda/api/feature/roles/RolesController.class
 com/nalanda/api/config/WebConfig.class
@@ -55,7 +53,6 @@ com/nalanda/api/feature/faculty/FacultyListResponse.class
 com/nalanda/api/feature/wings/WingsController.class
 com/nalanda/api/feature/roles/RoleListResponse.class
 com/nalanda/api/feature/users/UserListResponse.class
-com/nalanda/api/dashboard/DashboardController$DashboardSummary.class
 com/nalanda/api/feature/halls/HallsController.class
 com/nalanda/api/feature/permissions/PermissionResponse.class
 com/nalanda/api/feature/halls/HallBookingListResponse.class
@@ -79,8 +76,6 @@ com/nalanda/api/feature/nominations/NominationsController.class
 com/nalanda/api/feature/approvals/ApprovalDecisionRequest.class
 com/nalanda/api/feature/documents/DocumentsService.class
 com/nalanda/api/feature/settings/SettingsService.class
-com/nalanda/api/dashboard/DashboardController$ChartData.class
-com/nalanda/api/dashboard/DashboardController.class
 com/nalanda/api/feature/notifications/NotificationListResponse.class
 com/nalanda/api/feature/audit/AuditResponse.class
 com/nalanda/api/platform/PlatformRouteController$FeedbackSummary.class

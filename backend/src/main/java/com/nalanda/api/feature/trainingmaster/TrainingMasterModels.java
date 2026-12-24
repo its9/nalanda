@@ -12,7 +12,8 @@ record TrainingMasterRequest(
         @NotBlank @Size(max = 200, message = "Training name cannot exceed 200 characters") String name,
         String description,
         @Min(value = 0, message = "Repeat interval cannot be negative") Integer repeatAfterYears,
-        @NotNull Boolean active) {
+        @NotNull Boolean active,
+        @NotBlank @Size(max = 50, message = "Program type cannot exceed 50 characters") String programType) {
 }
 
 record TrainingMasterResponse(
@@ -21,7 +22,8 @@ record TrainingMasterResponse(
         String name,
         String description,
         Integer repeatAfterYears,
-        boolean active) {
+        boolean active,
+        String programType) {
 }
 
 record TrainingMasterListResponse(List<TrainingMasterResponse> items, long total) {

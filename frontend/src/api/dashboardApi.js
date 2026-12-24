@@ -37,6 +37,64 @@ export function getCertificationDetails() {
   return request('/dashboard/certifications/details')
 }
 
+export async function createProgramCertification(programId, certification) {
+  const response = await fetch(
+    `${API_BASE_URL}/dashboard/certifications/programs/${encodeURIComponent(programId)}/employees`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(certification),
+    },
+  )
+  const result = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    throw new Error(result.message || `Certification record failed: ${response.status}`)
+  }
+}
+
+export async function importCertificationRecords(file) {
+  const body = new FormData()
+  body.append('file', file)
+  const response = await fetch(`${API_BASE_URL}/dashboard/certifications/import`, { method: 'POST', body })
+  const result = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    throw new Error(result.message || `Certification import failed: ${response.status}`)
+  }
+  return result
+}
+
+export async function exportCertificationRecords(format) {
+  const response = await fetch(
+    `${API_BASE_URL}/dashboard/certifications/export?format=${encodeURIComponent(format)}`,
+  )
+  if (!response.ok) {
+    const result = await response.json().catch(() => ({}))
+    throw new Error(result.message || `Certification export failed: ${response.status}`)
+  }
+  const url = URL.createObjectURL(await response.blob())
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `certified-employees.${format}`
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
+export async function exportCertificationTemplate(format) {
+  const response = await fetch(
+    `${API_BASE_URL}/dashboard/certifications/template?format=${encodeURIComponent(format)}`,
+  )
+  if (!response.ok) {
+    const result = await response.json().catch(() => ({}))
+    throw new Error(result.message || `Certification template download failed: ${response.status}`)
+  }
+  const url = URL.createObjectURL(await response.blob())
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `certification-template.${format}`
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
 export function getServerTime() {
   return request('/system/time')
 }
