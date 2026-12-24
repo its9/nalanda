@@ -4,8 +4,9 @@ package com.nalanda.api.feature.permissions;
 /* Business workflows for the permissions feature; coordinates persistence and related services. */
 import java.util.List;
 
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+
+import com.nalanda.api.common.persistence.JpaNativeQuery;
 
 @Service
 public class PermissionsService {
@@ -15,9 +16,9 @@ public class PermissionsService {
         "ROLE_MANAGE", "PROGRAM_VIEW", "PROGRAM_CREATE", "PROGRAM_EDIT", "PROGRAM_DELETE",
         "NOMINATION_MANAGE", "ATTENDANCE_MANAGE", "REPORT_VIEW", "SETTINGS_MANAGE"
     );
-    private final JdbcTemplate jdbc;
+    private final JpaNativeQuery jdbc;
 
-    public PermissionsService(JdbcTemplate jdbc) {
+    public PermissionsService(JpaNativeQuery jdbc) {
         this.jdbc = jdbc;
         jdbc.execute("""
             CREATE TABLE IF NOT EXISTS role_permissions (

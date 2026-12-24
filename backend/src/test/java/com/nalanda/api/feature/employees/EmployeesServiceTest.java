@@ -13,6 +13,7 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.mock.web.MockMultipartFile;
 
 import com.nalanda.api.common.ConflictException;
@@ -44,7 +45,7 @@ class EmployeesServiceTest {
         when(repository.existsByEmployeeId("12")).thenReturn(true);
         EmployeesService service = new EmployeesService(repository,
                 org.mockito.Mockito.mock(AttendanceService.class), validator);
-        EmployeeRequest request = new EmployeeRequest("12", "Existing Employee", null, "Quality", "Quality Wing",
+        EmployeeRequest request = new EmployeeRequest("12", "Existing Employee", "Quality SBU", "Quality Wing",
                 "employee@bel.co.in", null, "0123456789", "1234", null, null, "ACTIVE");
 
         ConflictException exception = assertThrows(ConflictException.class, () -> service.create(request));
@@ -56,12 +57,12 @@ class EmployeesServiceTest {
     @Test
     void reportsDuplicateEmployeeIdWhenDatabaseRejectsInsert() {
         EmployeesRepository repository = org.mockito.Mockito.mock(EmployeesRepository.class);
-        when(repository.existsByEmployeeId("12")).thenReturn(false);
+        when(repository.existsByEmployeeId("12")).thenReturn(false, true);
         when(repository.create(org.mockito.ArgumentMatchers.any()))
-                .thenThrow(new org.springframework.dao.DuplicateKeyException("duplicate key"));
+                .thenThrow(new DataIntegrityViolationException("duplicate key"));
         EmployeesService service = new EmployeesService(repository,
                 org.mockito.Mockito.mock(AttendanceService.class), validator);
-        EmployeeRequest request = new EmployeeRequest("12", "Existing Employee", null, "Quality", "Quality Wing",
+        EmployeeRequest request = new EmployeeRequest("12", "Existing Employee", "Quality SBU", "Quality Wing",
                 "employee@bel.co.in", null, "0123456789", "1234", null, null, "ACTIVE");
 
         ConflictException exception = assertThrows(ConflictException.class, () -> service.create(request));
@@ -76,24 +77,44 @@ class EmployeesServiceTest {
                 .thenReturn(java.util.Optional.of(new EmployeeEmailOwner("Existing Employee", "45")));
         EmployeesService service = new EmployeesService(repository,
                 org.mockito.Mockito.mock(AttendanceService.class), validator);
-        EmployeeRequest request = new EmployeeRequest("12", "New Employee", null, "Quality", "Quality Wing",
+        EmployeeRequest request = new EmployeeRequest("12", "New Employee", "Quality SBU", "Quality Wing",
                 "employee@bel.co.in", null, "0123456789", "1234", null, null, "ACTIVE");
 
         ConflictException exception = assertThrows(ConflictException.class, () -> service.create(request));
 
-        assertEquals("BEL email employee@bel.co.in is already assigned to Existing Employee (Employee ID 45)",
+        assertEquals("BEL email employee@bel.co.in is already used by Existing Employee (Employee ID 45)",
                 exception.getMessage());
         verify(repository, never()).create(request);
     }
 
     @Test
+    void reportsBelEmailOwnerWhenDatabaseRejectsDuplicateEmail() {
+        EmployeesRepository repository = org.mockito.Mockito.mock(EmployeesRepository.class);
+        when(repository.existsByEmployeeId("12")).thenReturn(false);
+        when(repository.findBelEmailOwner("employee@bel.co.in", null))
+                .thenReturn(java.util.Optional.empty(),
+                        java.util.Optional.of(new EmployeeEmailOwner("Existing Employee", "45")));
+        when(repository.create(org.mockito.ArgumentMatchers.any()))
+                .thenThrow(new DataIntegrityViolationException("duplicate key"));
+        EmployeesService service = new EmployeesService(repository,
+                org.mockito.Mockito.mock(AttendanceService.class), validator);
+        EmployeeRequest request = new EmployeeRequest("12", "New Employee", "Quality SBU", "Quality Wing",
+                "employee@bel.co.in", null, "0123456789", "1234", null, null, "ACTIVE");
+
+        ConflictException exception = assertThrows(ConflictException.class, () -> service.create(request));
+
+        assertEquals("BEL email employee@bel.co.in is already used by Existing Employee (Employee ID 45)",
+                exception.getMessage());
+    }
+
+    @Test
     void updatesEmployeeByItsEmployeeNumberPrimaryKey() {
         EmployeesRepository repository = org.mockito.Mockito.mock(EmployeesRepository.class);
-        EmployeeResponse existing = new EmployeeResponse("123", "Employee", "Quality Wing", "Quality",
-                "Quality Wing", "employee@bel.co.in", null, "0123456789", "1234", null, null, "ACTIVE");
-        EmployeeResponse updated = new EmployeeResponse("124", "Employee", "Quality Wing", "Quality",
-                "Quality Wing", "employee@bel.co.in", null, "0123456789", "1234", null, null, "ACTIVE");
-        EmployeeRequest request = new EmployeeRequest("124", "Employee", "Quality Wing", "Quality",
+        EmployeeResponse existing = new EmployeeResponse("123", "Employee", "Quality SBU",
+                "QUALITY", "Quality Wing", "employee@bel.co.in", null, "0123456789", "1234", null, null, "ACTIVE");
+        EmployeeResponse updated = new EmployeeResponse("124", "Employee", "Quality SBU",
+                "QUALITY", "Quality Wing", "employee@bel.co.in", null, "0123456789", "1234", null, null, "ACTIVE");
+        EmployeeRequest request = new EmployeeRequest("124", "Employee", "Quality SBU",
                 "Quality Wing", "employee@bel.co.in", null, "0123456789", "1234", null, null, "ACTIVE");
         when(repository.findByEmployeeId("123")).thenReturn(java.util.Optional.of(existing));
         when(repository.existsByEmployeeIdAndEmployeeIdNot("124", "123")).thenReturn(false);
@@ -110,8 +131,8 @@ class EmployeesServiceTest {
     void loadsTrainingHistoryFromEmployeeAttendanceRecords() {
         EmployeesRepository repository = org.mockito.Mockito.mock(EmployeesRepository.class);
         AttendanceService attendanceService = org.mockito.Mockito.mock(AttendanceService.class);
-        EmployeeResponse employee = new EmployeeResponse("123", "Employee", "Quality Wing", "Quality",
-                "Quality Wing", "employee@bel.co.in", null, "0123456789", "1234", null, null, "ACTIVE");
+        EmployeeResponse employee = new EmployeeResponse("123", "Employee", "Quality SBU",
+                "QUALITY", "Quality Wing", "employee@bel.co.in", null, "0123456789", "1234", null, null, "ACTIVE");
         when(repository.findByEmployeeId("123")).thenReturn(java.util.Optional.of(employee));
         EmployeesService service = new EmployeesService(repository, attendanceService, validator);
 
@@ -160,6 +181,33 @@ class EmployeesServiceTest {
                 employee -> employee.employeeId().equals("100")));
         verify(repository).create(org.mockito.ArgumentMatchers.argThat(
                 employee -> employee.employeeId().equals("200")
+                        && employee.sbuCode().equals("QUALITY")
+                        && LocalDate.of(2026, 12, 1).equals(employee.joiningDate())));
+    }
+
+    @Test
+    void importsEmployeesFromCsvAndSkipsExistingIds() {
+        EmployeesRepository repository = org.mockito.Mockito.mock(EmployeesRepository.class);
+        when(repository.existsByEmployeeId("100")).thenReturn(true);
+        when(repository.existsByEmployeeId("200")).thenReturn(false);
+        EmployeesService service = new EmployeesService(repository,
+                org.mockito.Mockito.mock(AttendanceService.class), validator);
+        MockMultipartFile file = new MockMultipartFile("file", "employees.csv", "text/csv",
+                ("employeeId,name,sbu,unit,email,phone,joiningDate\n"
+                + "100,Existing Employee,Quality,Quality Wing,existing@bel.co.in,1234567890,2026-11-15\n"
+                + "200,\"New, Employee\",Quality,Quality Wing,new@bel.co.in,0123456789,2026-12-01\n")
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        EmployeeImportResponse response = service.importFile(file);
+
+        assertEquals(1, response.imported());
+        assertEquals("1 employees imported; skipped duplicate employee ID(s) already in the database: 100",
+                response.message());
+        verify(repository).create(org.mockito.ArgumentMatchers.argThat(
+                employee -> employee.employeeId().equals("200")
+                        && employee.name().equals("New, Employee")
+                        && employee.sbuCode().equals("QUALITY")
+                        && employee.phone().equals("0123456789")
                         && LocalDate.of(2026, 12, 1).equals(employee.joiningDate())));
     }
 }

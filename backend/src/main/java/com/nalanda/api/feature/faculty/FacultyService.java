@@ -4,17 +4,18 @@ package com.nalanda.api.feature.faculty;
 /* Business workflows for the faculty feature; coordinates persistence and related services. */
 import java.util.List;
 
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import com.nalanda.api.common.ResourceNotFoundException;
+import com.nalanda.api.common.persistence.JpaNativeQuery;
+import com.nalanda.api.common.persistence.NativeRow;
 
 @Service
 public class FacultyService {
 
-    private final JdbcTemplate jdbc;
+    private final JpaNativeQuery jdbc;
 
-    public FacultyService(JdbcTemplate jdbc) {
+    public FacultyService(JpaNativeQuery jdbc) {
         this.jdbc = jdbc;
     }
 
@@ -41,12 +42,12 @@ public class FacultyService {
     }
 
     public FacultyResponse create(FacultyRequest request) {
-        jdbc.update("""
+        Long id = jdbc.insertAndReturnId("""
                 INSERT INTO faculty (faculty_name, email, organization, designation, faculty_type, status)
                 VALUES (?, ?, ?, ?, ?, ?)
                 """, request.name(), request.email(), request.organization(),
                 request.specialization(), request.type(), request.status());
-        return get(jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class));
+        return get(id);
     }
 
     public FacultyResponse update(Long id, FacultyRequest request) {
@@ -60,12 +61,12 @@ public class FacultyService {
     }
 
     public FacultyResponse create(FacultyRequest request, byte[] photo, String contentType) {
-        jdbc.update("""
+        Long id = jdbc.insertAndReturnId("""
                 INSERT INTO faculty (faculty_name, email, organization, designation, faculty_type, status, photo_data, photo_content_type)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """, request.name(), request.email(), request.organization(), request.specialization(),
                 request.type(), request.status(), photo, contentType);
-        return get(jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class));
+        return get(id);
     }
 
     public FacultyResponse update(Long id, FacultyRequest request, byte[] photo, String contentType) {
@@ -119,7 +120,7 @@ public class FacultyService {
         return new FacultyStatistics(id, 0, 0, 0, 0);
     }
 
-    private FacultyResponse map(java.sql.ResultSet result, int row) throws java.sql.SQLException {
+    private FacultyResponse map(NativeRow result, int row) {
         return new FacultyResponse(result.getLong("id"), result.getString("faculty_name"),
                 result.getString("email"), result.getString("organization"),
                 result.getString("designation"), result.getString("faculty_type"),

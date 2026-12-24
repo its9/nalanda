@@ -6,26 +6,24 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.sql.ResultSet;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.support.GeneratedKeyHolder;
-import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Service;
 
 import com.nalanda.api.common.ResourceNotFoundException;
+import com.nalanda.api.common.persistence.JpaNativeQuery;
+import com.nalanda.api.common.persistence.NativeRow;
 
 @Service
 public class BackupService {
 
-    private final JdbcTemplate jdbc;
+    private final JpaNativeQuery jdbc;
     private volatile BackupSettingsResponse settings = new BackupSettingsResponse(
             System.getenv().getOrDefault("BACKUP_PATH", "./backups"), false, "DAILY", "23:00", 30);
 
-    public BackupService(JdbcTemplate jdbc) {
+    public BackupService(JpaNativeQuery jdbc) {
         this.jdbc = jdbc;
     }
 
@@ -69,16 +67,10 @@ public class BackupService {
             Path file = directory.resolve("bel-training-" + System.currentTimeMillis() + ".sql");
             runDump(file);
             long size = Files.size(file);
-                KeyHolder keyHolder = new GeneratedKeyHolder();
-                jdbc.update(connection -> {
-                var statement = connection.prepareStatement(
+            Long id = jdbc.insertAndReturnId(
                     "INSERT INTO backup_history (backup_path, file_size, status, remarks) VALUES (?, ?, 'SUCCESS', 'MySQL dump created')",
-                    new String[] { "id" });
-                statement.setString(1, file.toString());
-                statement.setLong(2, size);
-                return statement;
-                }, keyHolder);
-                return get(keyHolder.getKey().longValue());
+                    file.toString(), size);
+            return get(id);
         } catch (IOException exception) {
             throw new IllegalStateException("Backup could not be created: " + exception.getMessage(), exception);
         }
@@ -166,9 +158,9 @@ public class BackupService {
     private String databaseHost() { return System.getenv().getOrDefault("DB_HOST", "localhost"); }
     private String databasePort() { return System.getenv().getOrDefault("DB_PORT", "3306"); }
     private String databaseUser() { return System.getenv().getOrDefault("DB_USERNAME", "root"); }
-    private String databaseName() { return System.getenv().getOrDefault("DB_NAME", "bel_training_management"); }
+    private String databaseName() { return System.getenv().getOrDefault("DB_NAME", "nalanda_training_management"); }
 
-    private BackupResponse map(ResultSet result, int rowNumber) throws java.sql.SQLException {
+    private BackupResponse map(NativeRow result, int rowNumber) {
         return new BackupResponse(result.getLong(1), result.getString(2), result.getString(3),
                 result.getTimestamp(4).toInstant(), result.getLong(5));
     }

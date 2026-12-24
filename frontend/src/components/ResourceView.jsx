@@ -5,6 +5,7 @@ import HallResourceView from './HallResourceView'
 import BackupResourceView from './BackupResourceView'
 import NominationsManagement from './NominationsManagement'
 import FacultyManagement from './FacultyManagement'
+import ReportsManagement from './ReportsManagement'
 
 const resourceLabels = {
   Programs: '/programs',
@@ -26,6 +27,7 @@ function ResourceView({ resource, onApiState }) {
   const [loadedResource, setLoadedResource] = useState('')
 
   useEffect(() => {
+    if (resource === 'Reports') return
     setData(null)
     setError('')
     setLoadedResource('')
@@ -60,6 +62,9 @@ function ResourceView({ resource, onApiState }) {
 
   if (resource === 'Halls') {
     return <HallResourceView data={data} error={error} onReload={reload} />
+  }
+  if (resource === 'Reports') {
+    return <ReportsManagement onApiState={onApiState} />
   }
   if (resource === 'Backup & Restore') {
     return <BackupResourceView data={data} error={error} onReload={reload} />

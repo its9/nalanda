@@ -31,6 +31,11 @@ public class ExcelController {
         return service.importData("programs", file);
     }
 
+    @PostMapping("/import/training-master/preview")
+    public TrainingMasterImportPreview previewTrainingMaster(@RequestPart("file") MultipartFile file) {
+        return new TrainingMasterImportPreview(service.previewTrainingMaster(file));
+    }
+
     @PostMapping("/import/nominations")
     public ExcelImportResponse importNominations(@RequestPart("file") MultipartFile file) {
         return service.importData("nominations", file);

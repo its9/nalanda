@@ -3,20 +3,23 @@ package com.nalanda.api.feature.attendance;
 
 /* Business workflows for the attendance feature; coordinates persistence and related services. */
 import java.sql.Date;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import com.nalanda.api.common.ResourceNotFoundException;
+import com.nalanda.api.common.persistence.JpaNativeQuery;
+import com.nalanda.api.common.persistence.NativeRow;
 
 @Service
 public class AttendanceService {
 
-    private final JdbcTemplate jdbc;
+    private final JpaNativeQuery jdbc;
 
-    public AttendanceService(JdbcTemplate jdbc) {
+    public AttendanceService(JpaNativeQuery jdbc) {
         this.jdbc = jdbc;
     }
 
@@ -28,7 +31,8 @@ public class AttendanceService {
                 FROM attendance a
                 JOIN programs p ON p.id = a.program_id
                 JOIN employees e ON e.employee_number = a.employee_id
-                LEFT JOIN units u ON u.id = e.unit_id
+                LEFT JOIN sbu s ON s.id = e.sbu_id
+                LEFT JOIN units u ON u.id = s.unit_id
                 ORDER BY a.attendance_date DESC, a.id DESC
                 """);
         return new AttendanceListResponse(items, items.size());
@@ -44,13 +48,16 @@ public class AttendanceService {
                        p.program_name, e.employee_number, e.employee_name, u.unit_name AS wing,
                        (SELECT GROUP_CONCAT(h.hall_name SEPARATOR ', ') FROM program_halls ph JOIN halls h ON h.id = ph.hall_id WHERE ph.program_id = a.program_id) AS hall, NULL AS gender
                 FROM attendance a JOIN programs p ON p.id = a.program_id
-                JOIN employees e ON e.employee_number = a.employee_id LEFT JOIN units u ON u.id = e.unit_id
+                JOIN employees e ON e.employee_number = a.employee_id
+                LEFT JOIN sbu s ON s.id = e.sbu_id
+                LEFT JOIN units u ON u.id = s.unit_id
                 WHERE a.id = ?
                 """, this::map, id).stream().findFirst()
                 .orElseThrow(() -> new ResourceNotFoundException("Attendance record not found: " + id));
     }
 
     public AttendanceResponse create(AttendanceRequest request) {
+        validateFinalProgramDay(request.programId(), request.date());
         jdbc.update("""
                 INSERT INTO attendance (program_id, employee_id, attendance_date, status, remarks)
                 VALUES (?, ?, ?, ?, ?)
@@ -63,6 +70,7 @@ public class AttendanceService {
     }
 
     public AttendanceResponse update(Long id, AttendanceRequest request) {
+        validateFinalProgramDay(request.programId(), request.date());
         get(id);
         jdbc.update("UPDATE attendance SET program_id = ?, employee_id = ?, attendance_date = ?, status = ?, remarks = ? WHERE id = ?",
                 request.programId(), request.employeeId(), Date.valueOf(request.date()),
@@ -84,7 +92,9 @@ public class AttendanceService {
                        p.program_name, e.employee_number, e.employee_name, u.unit_name AS wing,
                        (SELECT GROUP_CONCAT(h.hall_name SEPARATOR ', ') FROM program_halls ph JOIN halls h ON h.id = ph.hall_id WHERE ph.program_id = a.program_id) AS hall, NULL AS gender
                 FROM attendance a JOIN programs p ON p.id = a.program_id
-                JOIN employees e ON e.employee_number = a.employee_id LEFT JOIN units u ON u.id = e.unit_id
+                JOIN employees e ON e.employee_number = a.employee_id
+                LEFT JOIN sbu s ON s.id = e.sbu_id
+                LEFT JOIN units u ON u.id = s.unit_id
                 WHERE a.program_id = ? ORDER BY a.attendance_date DESC, a.id DESC
                 """, programId), count(programId));
     }
@@ -95,7 +105,9 @@ public class AttendanceService {
                        p.program_name, e.employee_number, e.employee_name, u.unit_name AS wing,
                        (SELECT GROUP_CONCAT(h.hall_name SEPARATOR ', ') FROM program_halls ph JOIN halls h ON h.id = ph.hall_id WHERE ph.program_id = a.program_id) AS hall, NULL AS gender
                 FROM attendance a JOIN programs p ON p.id = a.program_id
-                JOIN employees e ON e.employee_number = a.employee_id LEFT JOIN units u ON u.id = e.unit_id
+                JOIN employees e ON e.employee_number = a.employee_id
+                LEFT JOIN sbu s ON s.id = e.sbu_id
+                LEFT JOIN units u ON u.id = s.unit_id
                 WHERE a.employee_id = ? ORDER BY a.attendance_date DESC, a.id DESC
                 """, employeeId);
         return new AttendanceListResponse(items, items.size());
@@ -117,7 +129,8 @@ public class AttendanceService {
                        e.employee_number, e.employee_name, u.unit_name, NULL, NULL
                 FROM nominations n JOIN employees e ON e.employee_number = n.employee_id
                 JOIN programs p ON p.id = n.program_id
-                LEFT JOIN units u ON u.id = e.unit_id
+                LEFT JOIN sbu s ON s.id = e.sbu_id
+                LEFT JOIN units u ON u.id = s.unit_id
                 WHERE e.employee_number = ? AND n.status IN ('PENDING', 'NOMINATED', 'APPROVED')
                 ORDER BY p.start_date DESC, p.program_name
                 """, this::map, employeeNumber);
@@ -127,12 +140,23 @@ public class AttendanceService {
     public AttendanceListResponse nominatedProgram(Long programId, LocalDate date) {
         LocalDate attendanceDate = date == null ? LocalDate.now() : date;
         List<AttendanceResponse> items = jdbc.query("""
-                SELECT a.id, n.program_id, e.employee_number, ?, COALESCE(a.status, 'ABSENT'), a.remarks,
-                       p.program_name, e.employee_number, e.employee_name, u.unit_name, NULL, NULL
+                SELECT a.id AS attendance_id,
+                       n.program_id AS program_id,
+                       e.employee_number AS employee_id,
+                       CAST(? AS DATE) AS attendance_date,
+                       COALESCE(a.status, 'ABSENT') AS attendance_status,
+                       a.remarks AS remarks,
+                       p.program_name AS program_name,
+                       e.employee_number AS employee_number,
+                       e.employee_name AS employee_name,
+                       u.unit_name AS wing,
+                       NULL AS hall,
+                       NULL AS gender
                 FROM nominations n
                 JOIN employees e ON e.employee_number = n.employee_id
                 JOIN programs p ON p.id = n.program_id
-                LEFT JOIN units u ON u.id = e.unit_id
+                LEFT JOIN sbu s ON s.id = e.sbu_id
+                LEFT JOIN units u ON u.id = s.unit_id
                 LEFT JOIN attendance a ON a.program_id = n.program_id
                     AND a.employee_id = n.employee_id AND a.attendance_date = ?
                 WHERE n.program_id = ? AND n.status IN ('PENDING', 'NOMINATED', 'APPROVED')
@@ -149,7 +173,35 @@ public class AttendanceService {
         return jdbc.queryForObject("SELECT COUNT(*) FROM attendance WHERE program_id = ?", Long.class, programId);
     }
 
-    private AttendanceResponse map(java.sql.ResultSet result, int row) throws java.sql.SQLException {
+    private void validateFinalProgramDay(Long programId, LocalDate attendanceDate) {
+        if (attendanceDate == null) {
+            throw new IllegalArgumentException("Attendance date is required.");
+        }
+        LocalDate endDate = jdbc.query("""
+                SELECT end_date FROM programs WHERE id = ?
+                """, (result, row) -> {
+            Date value = result.getDate(1);
+            return value == null ? null : value.toLocalDate();
+        }, programId).stream().findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Program not found: " + programId));
+        if (endDate == null) {
+            throw new IllegalArgumentException("Attendance cannot be marked for a program without a scheduled end date.");
+        }
+
+        LocalDate finalProgramDay = endDate;
+        if (finalProgramDay.getDayOfWeek() == DayOfWeek.SUNDAY) {
+            finalProgramDay = finalProgramDay.minusDays(1);
+        }
+        if (!attendanceDate.equals(finalProgramDay)) {
+            throw new IllegalArgumentException(
+                    "Attendance can only be marked for the final scheduled program day: " + finalProgramDay);
+        }
+        if (LocalDate.now(ZoneId.of("Asia/Kolkata")).isBefore(finalProgramDay)) {
+            throw new IllegalArgumentException("Attendance cannot be marked before the final scheduled program day.");
+        }
+    }
+
+    private AttendanceResponse map(NativeRow result, int row) {
         Date date = result.getDate(4);
         return new AttendanceResponse(result.getLong(1), result.getLong(2), result.getString(3),
                 date == null ? null : date.toLocalDate(), result.getString(5), result.getString(7),

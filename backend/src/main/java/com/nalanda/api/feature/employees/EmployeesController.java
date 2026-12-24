@@ -33,9 +33,9 @@ public class EmployeesController {
     }
 
     @GetMapping
-    public EmployeeListResponse list(@RequestParam(required = false) String department,
+    public EmployeeListResponse list(@RequestParam(required = false) String sbu,
                                      @RequestParam(required = false) String unit) {
-        return service.list(department, unit);
+        return service.list(sbu, unit);
     }
 
     @GetMapping("/{employeeId}")
@@ -76,7 +76,7 @@ public class EmployeesController {
     }
 
     @GetMapping("/{employeeId}/nominations")
-    public EmployeeListResponse nominations(@PathVariable String employeeId) {
+    public EmployeeNominationHistoryResponse nominations(@PathVariable String employeeId) {
         return service.nominations(employeeId);
     }
 

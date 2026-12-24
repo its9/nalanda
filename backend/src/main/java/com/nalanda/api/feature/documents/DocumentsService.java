@@ -5,23 +5,21 @@ package com.nalanda.api.feature.documents;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.sql.PreparedStatement;
 import java.util.List;
 
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.support.GeneratedKeyHolder;
-import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.nalanda.api.common.ResourceNotFoundException;
+import com.nalanda.api.common.persistence.JpaNativeQuery;
+import com.nalanda.api.common.persistence.NativeRow;
 
 @Service
 public class DocumentsService {
 
-    private final JdbcTemplate jdbc;
+    private final JpaNativeQuery jdbc;
 
-    public DocumentsService(JdbcTemplate jdbc) {
+    public DocumentsService(JpaNativeQuery jdbc) {
         this.jdbc = jdbc;
     }
 
@@ -46,18 +44,9 @@ public class DocumentsService {
             Files.createDirectories(folder);
             Path path = folder.resolve(filename);
             Files.write(path, file.getBytes());
-                KeyHolder keyHolder = new GeneratedKeyHolder();
-                jdbc.update(connection -> {
-                PreparedStatement statement = connection.prepareStatement(
+            Long id = jdbc.insertAndReturnId(
                     "INSERT INTO documents (program_id, file_name, file_path, file_type) VALUES (?, ?, ?, ?)",
-                    new String[] { "id" });
-                statement.setLong(1, programId);
-                statement.setString(2, filename);
-                statement.setString(3, path.toString());
-                statement.setString(4, file.getContentType());
-                return statement;
-                }, keyHolder);
-                Long id = keyHolder.getKey().longValue();
+                    programId, filename, path.toString(), file.getContentType());
             return new DocumentResponse(id, programId, filename, file.getContentType(), file.getSize(),
                     jdbc.queryForObject("SELECT uploaded_at FROM documents WHERE id = ?", java.sql.Timestamp.class, id).toInstant(),
                     folder.getFileName().toString());
@@ -152,7 +141,7 @@ public class DocumentsService {
         return String.join("/", value.trim().replace('\\', '/').split("/")).replaceAll("[^A-Za-z0-9._ /-]+", "_");
     }
 
-    private StoredDocument map(java.sql.ResultSet result, int rowNumber) throws java.sql.SQLException {
+    private StoredDocument map(NativeRow result, int rowNumber) {
         Path path = Path.of(result.getString("file_path"));
         long size;
         try {

@@ -33,57 +33,198 @@ export function getDashboardData() {
   }))
 }
 
+export function getCertificationDetails() {
+  return request('/dashboard/certifications/details')
+}
+
+export async function createProgramCertification(programId, certification) {
+  const response = await fetch(
+    `${API_BASE_URL}/dashboard/certifications/programs/${encodeURIComponent(programId)}/employees`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(certification),
+    },
+  )
+  const result = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    throw new Error(result.message || `Certification record failed: ${response.status}`)
+  }
+}
+
+export async function importCertificationRecords(file) {
+  const body = new FormData()
+  body.append('file', file)
+  const response = await fetch(`${API_BASE_URL}/dashboard/certifications/import`, { method: 'POST', body })
+  const result = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    throw new Error(result.message || `Certification import failed: ${response.status}`)
+  }
+  return result
+}
+
+export async function exportCertificationRecords(format) {
+  const response = await fetch(
+    `${API_BASE_URL}/dashboard/certifications/export?format=${encodeURIComponent(format)}`,
+  )
+  if (!response.ok) {
+    const result = await response.json().catch(() => ({}))
+    throw new Error(result.message || `Certification export failed: ${response.status}`)
+  }
+  const url = URL.createObjectURL(await response.blob())
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `certified-employees.${format}`
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
+export async function exportCertificationTemplate(format) {
+  const response = await fetch(
+    `${API_BASE_URL}/dashboard/certifications/template?format=${encodeURIComponent(format)}`,
+  )
+  if (!response.ok) {
+    const result = await response.json().catch(() => ({}))
+    throw new Error(result.message || `Certification template download failed: ${response.status}`)
+  }
+  const url = URL.createObjectURL(await response.blob())
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `certification-template.${format}`
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
 export function getServerTime() {
   return request('/system/time')
 }
 
 export async function getEmployees(filters = {}) {
   const query = new URLSearchParams()
-  if (filters.department) query.set('department', filters.department)
+  if (filters.sbu) query.set('sbu', filters.sbu)
   if (filters.unit) query.set('unit', filters.unit)
   const suffix = query.toString() ? `?${query.toString()}` : ''
   return request(`/employees${suffix}`)
+}
+
+export function getEmployee(employeeId) {
+  return request(`/employees/${encodeURIComponent(employeeId)}`)
 }
 
 export function getEmployeeOptions() {
   return request('/employees/options')
 }
 
-export function getEmployeeTrainingHistory(employeeId) {
-  return request(`/employees/${encodeURIComponent(employeeId)}/training-history`)
-}
-
-async function departmentRequest(path, method = 'GET', department) {
+async function unitRequest(path, method = 'GET', unit) {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     method,
-    headers: department ? { 'Content-Type': 'application/json' } : undefined,
-    body: department ? JSON.stringify(department) : undefined,
+    headers: unit ? { 'Content-Type': 'application/json' } : undefined,
+    body: unit ? JSON.stringify(unit) : undefined,
   })
   const result = await response.json().catch(() => ({}))
   if (!response.ok) {
-    throw new Error(result.message || `Department request failed: ${response.status}`)
+    throw new Error(result.message || `Unit request failed: ${response.status}`)
   }
   return result
 }
 
-export function getDepartments() {
-  return departmentRequest('/departments')
+export function getUnits() {
+  return unitRequest('/units')
 }
 
-export function createDepartment(department) {
-  return departmentRequest('/departments', 'POST', department)
+export function createUnit(unit) {
+  return unitRequest('/units', 'POST', unit)
 }
 
-export function updateDepartment(id, department) {
-  return departmentRequest(`/departments/${encodeURIComponent(id)}`, 'PUT', department)
+export function updateUnit(id, unit) {
+  return unitRequest(`/units/${encodeURIComponent(id)}`, 'PUT', unit)
 }
 
-export function deleteDepartment(id) {
-  return departmentRequest(`/departments/${encodeURIComponent(id)}`, 'DELETE')
+export function deleteUnit(id) {
+  return unitRequest(`/units/${encodeURIComponent(id)}`, 'DELETE')
+}
+
+async function trainingMasterRequest(path, method = 'GET', training) {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method,
+    headers: training ? { 'Content-Type': 'application/json' } : undefined,
+    body: training ? JSON.stringify(training) : undefined,
+  })
+  const result = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    throw new Error(result.message || `Training master request failed: ${response.status}`)
+  }
+  return result
+}
+
+export function getTrainingMaster() {
+  return trainingMasterRequest('/training-master')
+}
+
+export function createTrainingMaster(training) {
+  return trainingMasterRequest('/training-master', 'POST', training)
+}
+
+export function updateTrainingMaster(id, training) {
+  return trainingMasterRequest(`/training-master/${encodeURIComponent(id)}`, 'PUT', training)
+}
+
+export function deleteTrainingMaster(id) {
+  return trainingMasterRequest(`/training-master/${encodeURIComponent(id)}`, 'DELETE')
+}
+
+export function getEmployeeTrainingHistory(employeeId) {
+  return request(`/employees/${encodeURIComponent(employeeId)}/training-history`)
+}
+
+export function getEmployeeNominations(employeeId) {
+  return request(`/employees/${encodeURIComponent(employeeId)}/nominations`)
+}
+
+async function sbuRequest(path, method = 'GET', sbu) {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method,
+    headers: sbu ? { 'Content-Type': 'application/json' } : undefined,
+    body: sbu ? JSON.stringify(sbu) : undefined,
+  })
+  const result = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    throw new Error(result.message || `SBU request failed: ${response.status}`)
+  }
+  return result
+}
+
+export function getSbus() {
+  return sbuRequest('/sbus')
+}
+
+export function createSbu(sbu) {
+  return sbuRequest('/sbus', 'POST', sbu)
+}
+
+export function updateSbu(id, sbu) {
+  return sbuRequest(`/sbus/${encodeURIComponent(id)}`, 'PUT', sbu)
+}
+
+export function deleteSbu(id) {
+  return sbuRequest(`/sbus/${encodeURIComponent(id)}`, 'DELETE')
 }
 
 export function getResource(path) {
   return request(path)
+}
+
+export async function createFeedback(feedback) {
+  const response = await fetch(`${API_BASE_URL}/feedback`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(feedback),
+  })
+  const result = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    throw new Error(result.message || `Feedback request failed: ${response.status}`)
+  }
+  return result
 }
 
 export function getUsers() { return request('/users') }

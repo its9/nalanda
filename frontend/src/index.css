@@ -2,6 +2,16 @@
 
 :root {
   font-family: Inter, 'Segoe UI', sans-serif;
+  --font-page-heading: clamp(28px, 2.5vw, 32px);
+  --font-section-heading: 19px;
+  --font-card-title: 14px;
+  --font-card-value: clamp(36px, 3vw, 40px);
+  --font-body: 15px;
+  --font-table: 13px;
+  --font-label: 14px;
+  --font-control: 15px;
+  --font-button: 15px;
+  --font-sidebar-icon: 21px;
   line-height: 1.5;
   font-weight: 400;
   color: #0f172a;
